@@ -1,0 +1,133 @@
+# Architecture Reference
+
+This document captures the technical design, module contracts, and platform constraints for **CSP Presence** so development stays consistent across devices and sessions.
+
+---
+
+## 1. High-Level Data Flow
+
+Modules report raw observations; **only** the central state evaluator decides the canonical activity state, and **only** the Discord presenter publishes updates (with diffing and rate-limit awareness).
+
+```mermaid
+flowchart LR
+    subgraph Detectors["OS & App Detectors (Read-Only)"]
+        P["monitor/process<br/>CSP running?"]
+        W["monitor/window<br/>Foreground & title"]
+        D["document/detector<br/>Name & optional dims"]
+        A["activity/idle<br/>GetLastInputInfo"]
+    end
+
+    E["monitor/state<br/>EvaluateState()"]
+    R["app/runner<br/>Tick loop & sleep-gap guard"]
+    T["tracker<br/>Session & cumulative time"]
+    S["storage/sqlite<br/>WAL SQLite DB"]
+    DP["discord/presenter<br/>Diff & rate-limit"]
+    DC["discord/client<br/>Local IPC pipe"]
+
+    P --> R
+    W --> R
+    D --> R
+    A --> R
+    R --> E
+    E --> T
+    T <--> S
+    E --> DP
+    T --> DP
+    DP --> DC
+```
+
+---
+
+## 2. Canonical State Machine
+
+Implemented in [`internal/monitor/state.go`](../internal/monitor/state.go).
+
+```mermaid
+stateDiagram-v2
+    [*] --> CSPClosed
+    CSPClosed --> CSPWorkspace : CSP starts (no canvas)
+    CSPClosed --> Drawing : CSP starts with canvas focused
+    CSPWorkspace --> Drawing : Canvas opened & CSP focused
+    CSPWorkspace --> Background : Canvas opened, other app focused
+    Drawing --> Background : User switches window (e.g. browser/PureRef)
+    Background --> Drawing : User focuses CSP + recent input
+    Drawing --> Idle : Inactivity >= idle_threshold
+    Idle --> Drawing : User input while CSP focused
+    Idle --> Background : User switches window
+    Drawing --> CSPWorkspace : Last canvas closed
+    Background --> CSPWorkspace : Last canvas closed
+    Idle --> CSPWorkspace : Last canvas closed
+    CSPWorkspace --> CSPClosed : CSP exits
+    Drawing --> CSPClosed : CSP exits
+    Background --> CSPClosed : CSP exits
+    Idle --> CSPClosed : CSP exits
+```
+
+**Precedence order (strict):**
+1. `CSPClosed` — CSP process absent.
+2. `CSPWorkspace` — CSP running, no active document detected.
+3. `Background` — Document open, another window has focus (never treated as AFK).
+4. `Idle` — Document open, CSP has focus, inactivity ≥ `idle_threshold`.
+5. `Drawing` — Document open, CSP has focus, inactivity < `idle_threshold`.
+
+---
+
+## 3. Planned Package Layout
+
+| Package | Responsibility | OS-Specific? |
+|---|---|---|
+| `cmd/csp-presence` | Entrypoint, Windows named mutex (`Local\CSPPresenceSingleton`), signal/shutdown wiring | Partial |
+| `internal/app` | Main tick loop, dormant vs active polling intervals, sleep/hibernate gap guard | No |
+| `internal/monitor` | Process detection, foreground/main window inspection, pure `EvaluateState()` | Process/Window: Yes (`_windows.go`); State: No |
+| `internal/document` | `Detector` interface, window title parser, optional read-only `.clip` dimension lookup | Interface: No |
+| `internal/activity` | `GetLastInputInfo` wrapper returning elapsed time since last user input | Yes (`_windows.go`) |
+| `internal/tracker` | Active session lifecycle, monotonic tick accumulation, periodic checkpoints, crash recovery | No |
+| `internal/storage` | Pure-Go SQLite (`modernc.org/sqlite`) in WAL mode, migrations, CRUD | No |
+| `internal/discord` | Local Discord IPC pipe client with reconnect backoff + `Presenter` payload diffing | Pipe path: Windows |
+| `internal/config` | TOML config loading, validation, safe defaults | No |
+
+---
+
+## 4. Key Engineering Invariants
+
+1. **Zero-CGO Windows builds:** Prefer `golang.org/x/sys/windows` and `modernc.org/sqlite` so `go build` works cleanly on any Windows dev machine without MinGW/GCC.
+2. **Sleep / hibernate safety:** Never blindly add `wall_now - prev_wall` to active drawing time. Track monotonic tick deltas and ignore/cap any single tick gap `> 3 × monitor_interval`.
+3. **Crash recovery:** Checkpoint active sessions to SQLite periodically (default every 60s) and immediately on state transitions. On startup, close any rows where `ended_at IS NULL` without inventing time during downtime.
+4. **Discord RPC constraints:**
+   - Local IPC pipe on Windows: `\\.\pipe\discord-ipc-0` through `discord-ipc-9`.
+   - Text fields are capped at 128 bytes.
+   - Rate limit is ~1 `SET_ACTIVITY` update per 15s—always diff payloads before sending.
+   - Images require pre-uploaded Discord Developer Portal asset keys or public HTTPS URLs (no local file paths).
+5. **Lifecycle modes:**
+   - Default (`exit_when_csp_closes = false`): Resident lightweight watcher polling lazily (every ~5s) while CSP is closed, ramping up when CSP starts.
+   - Optional (`exit_when_csp_closes = true`): Exits cleanly after CSP closes (for shortcut/wrapper launches).
+
+---
+
+## 5. Provisional SQLite Schema
+
+```sql
+CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    document_key TEXT NOT NULL UNIQUE,
+    document_name TEXT NOT NULL,
+    document_path TEXT,
+    canvas_width INTEGER,
+    canvas_height INTEGER,
+    total_active_seconds INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    last_active_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    ended_at TEXT,
+    active_seconds INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (project_id) REFERENCES projects(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_project_id ON sessions(project_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_open ON sessions(ended_at) WHERE ended_at IS NULL;
+```

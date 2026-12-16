@@ -1,0 +1,39 @@
+# Archived early drafts (local only)
+.old-idea/
+
+# Go build & test artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.*
+/bin/
+/dist/
+go.work
+go.work.sum
+
+# Local user config, databases, and logs
+config.toml
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+logs/
+
+# Environment & secrets
+.env
+.env.*
+
+# Editor & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini

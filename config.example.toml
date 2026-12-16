@@ -1,0 +1,25 @@
+[general]
+start_with_windows = false
+exit_when_csp_closes = false
+log_level = "info"
+
+[process]
+executable_names = ["CLIPStudioPaint.exe"]
+
+[discord]
+enabled = true
+application_id = ""
+show_document_name = true
+show_canvas_dimensions = true
+show_project_time = true
+
+[activity]
+idle_threshold_minutes = 5
+monitor_interval_seconds = 2
+dormant_interval_seconds = 5
+
+[tracking]
+count_background_time = false
+count_idle_time = false
+track_unsaved_documents = false
+checkpoint_interval_seconds = 60
