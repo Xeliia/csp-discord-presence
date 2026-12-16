@@ -10,6 +10,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 
 | File | Purpose |
 |---|---|
+| [engineering-instructions.md](./engineering-instructions.md) | **Read first:** Development rules, Git rules, and phase-by-phase implementation workflow |
 | [final-project-plan.md](./final-project-plan.md) | Full product vision, scope, phased roadmap, config spec, and v1.0 Definition of Done |
 | [architecture.md](./architecture.md) | System architecture, state machine diagram, module contracts, SQLite schema, and Win32/Discord constraints |
 | [phase-0-feasibility.md](./phase-0-feasibility.md) | Live checklist & findings log for Phase 0 (CSP process/window titles, stylus idle behavior, Discord IPC) |
