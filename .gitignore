@@ -17,6 +17,7 @@ go.work.sum
 
 # Local user config, databases, and logs
 config.toml
+notes.txt
 *.db
 *.db-wal
 *.db-shm
