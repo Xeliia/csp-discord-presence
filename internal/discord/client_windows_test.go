@@ -45,7 +45,7 @@ func TestPublishAndClear(t *testing.T) {
 	pinged := make(chan struct{})
 	go func() {
 		presenter := Presenter{Logo: "csp_logo"}
-		activity := presenter.Activity(monitor.StateDrawing, document.Result{Name: "Private drawing"}, time.Unix(1700000000, 0), time.Hour)
+		activity := presenter.Activity(monitor.StateDrawing, document.Result{Name: "Private drawing"}, time.Unix(1700000000, 0), new(time.Hour))
 		c, err := Publish(pipe, "123", activity)
 		if err == nil {
 			select {

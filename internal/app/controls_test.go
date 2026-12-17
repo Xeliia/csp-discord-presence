@@ -80,7 +80,7 @@ func TestHideAndPause(t *testing.T) {
 	c.TogglePrivacy()
 	tick(2)
 	tick(4)
-	if s := c.Snapshot(); s.Connected || !s.Hidden || s.Progress.Elapsed != 4*time.Second || p.clears != 1 || len(starts) != 1 {
+	if s := c.Snapshot(); s.Connected || !s.Hidden || s.DrawingElapsed != 4*time.Second || s.ProjectTotal != 4*time.Second || s.Progress.Elapsed != 4*time.Second || p.clears != 1 || len(starts) != 1 {
 		t.Fatal("hiding must clear promptly and keep tracking", s)
 	}
 	c.TogglePrivacy()

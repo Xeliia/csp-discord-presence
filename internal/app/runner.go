@@ -51,6 +51,9 @@ type Runner struct {
 	state          monitor.ActivityState
 	canvas         canvasKey
 	drawingSince   time.Time
+	sessionElapsed time.Duration
+	projectTotal   time.Duration
+	projectTracked bool
 	historyRetryAt time.Time
 	historyBackoff time.Duration
 }
@@ -100,8 +103,11 @@ func (r *Runner) evaluate(now time.Time, s Sample) bool {
 	}
 	state := monitor.EvaluateState(s.Observation, threshold)
 	key := canvasKey{s.Canvas.PID, s.Canvas.HWND, s.Canvas.Name}
-	if r.Tracker != nil && (key != r.canvas || state == monitor.StateUnknown || state == monitor.StateCSPClosed || state == monitor.StateCSPWorkspace || state == monitor.StateMainMenu) {
-		r.Tracker.ResetVisit()
+	if key != r.canvas || state == monitor.StateUnknown || state == monitor.StateCSPClosed || state == monitor.StateCSPWorkspace || state == monitor.StateMainMenu {
+		r.sessionElapsed, r.projectTotal, r.projectTracked = 0, 0, false
+		if r.Tracker != nil {
+			r.Tracker.ResetVisit()
+		}
 	}
 	// A Discord timestamp is a wall-clock instant. Restart it after a long
 	// gap, even on machines whose monotonic clock stops during sleep.
@@ -109,7 +115,11 @@ func (r *Runner) evaluate(now time.Time, s Sample) bool {
 	newDrawing := state == monitor.StateDrawing && interrupted
 	if newDrawing {
 		r.drawingSince = now
-	} else if state != monitor.StateDrawing {
+		r.sessionElapsed = 0
+	} else if state == monitor.StateDrawing {
+		// Local time continues even when the user hides the public timer.
+		r.sessionElapsed += now.Sub(r.lastPoll)
+	} else {
 		r.drawingSince = time.Time{}
 	}
 	if state != r.state || newDrawing || r.lastPoll.IsZero() {
@@ -226,6 +236,15 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	newPeriod := r.evaluate(now, sample)
 	retrying := !r.historyRetryAt.IsZero()
 	total := r.track(now, sample, newPeriod)
+	// Keep the last total for this canvas when opening the tray switches
+	// focus. A failed write may still belong to the previous project.
+	if r.Tracker == nil || !r.historyRetryAt.IsZero() {
+		r.projectTotal, r.projectTracked = 0, false
+	} else if r.Tracker.Progress().ID != 0 {
+		r.projectTotal, r.projectTracked = total, true
+	} else if r.state == monitor.StateDrawing {
+		r.projectTotal, r.projectTracked = 0, false
+	}
 	if observeErr != nil && r.current == nil {
 		return dormant
 	}
@@ -275,7 +294,11 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	if r.state == monitor.StateDrawing && r.drawingSince.IsZero() {
 		r.drawingSince = now
 	}
-	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, total)
+	var publicTotal *time.Duration
+	if r.projectTracked {
+		publicTotal = &r.projectTotal
+	}
+	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, publicTotal)
 	if r.current != nil {
 		if !r.Presenter.Due(now, want) {
 			return active

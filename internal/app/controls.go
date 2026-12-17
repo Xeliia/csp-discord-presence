@@ -18,6 +18,8 @@ type Status struct {
 	TrackingUnavailable, Retrying bool
 	Progress                      storage.Progress
 	DrawingElapsed                time.Duration
+	ProjectTotal                  time.Duration
+	ProjectTracked                bool
 	CanvasOnly                    bool
 }
 
@@ -67,10 +69,8 @@ func (r *Runner) report() {
 	s := &c.status
 	s.State = r.state
 	s.CanvasOnly = r.state == monitor.StateDrawing && r.canvas.name == ""
-	s.DrawingElapsed = 0
-	if !r.drawingSince.IsZero() {
-		s.DrawingElapsed = max(0, r.lastPoll.Sub(r.drawingSince))
-	}
+	s.DrawingElapsed = r.sessionElapsed
+	s.ProjectTotal, s.ProjectTracked = r.projectTotal, r.projectTracked
 	s.Connected = r.current != nil
 	s.ClearFailed = r.clearFailed
 	s.TrackingUnavailable = s.Tracking && r.Tracker == nil

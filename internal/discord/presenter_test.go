@@ -37,18 +37,18 @@ func TestPublicActivity(t *testing.T) {
 		{named, monitor.StateBackground, Activity{Details: "Canvas: Private", State: "In background"}},
 		{alias, monitor.StateBackground, Activity{Details: "Canvas: Poster", State: "In background"}},
 	} {
-		if got := tc.p.Activity(tc.state, doc, start, time.Hour); got != tc.want {
+		if got := tc.p.Activity(tc.state, doc, start, new(time.Hour)); got != tc.want {
 			t.Errorf("%s got %+v want %+v", tc.state, got, tc.want)
 		}
 	}
 
 	doc.Name = strings.Repeat("猫", 100)
 	doc.Source = "ocr"
-	draw := named.Activity(monitor.StateDrawing, doc, time.Time{}, 0)
+	draw := named.Activity(monitor.StateDrawing, doc, time.Time{}, nil)
 	if draw.State != "" || draw.Start != 0 {
 		t.Fatal("invented dimensions or timer", draw)
 	}
-	for _, s := range []string{draw.Details, named.Activity(monitor.StateBackground, doc, start, 0).Details} {
+	for _, s := range []string{draw.Details, named.Activity(monitor.StateBackground, doc, start, nil).Details} {
 		if !utf8.ValidString(s) || len(s) > 128 || !strings.HasSuffix(s, "…") {
 			t.Fatal(s)
 		}
@@ -59,18 +59,21 @@ func TestShowProjectTime(t *testing.T) {
 	p := Presenter{ShowProjectTime: true}
 	doc := document.Result{Name: "Private", Source: "caption", Width: 32, Height: 16}
 	start := time.Unix(1700000000, 0)
-	got := p.Activity(monitor.StateDrawing, doc, start, 83*time.Minute)
+	got := p.Activity(monitor.StateDrawing, doc, start, new(83*time.Minute))
 	if got != (Activity{Details: "Currently Drawing", State: "32 × 16 px · Total: 1h 23m", Start: start.Unix()}) {
 		t.Fatal(got)
 	}
 	doc.Source = "ocr"
-	for elapsed, want := range map[time.Duration]string{0: "", time.Second: "Total: <1m", 5 * time.Minute: "Total: 5m"} {
-		if got := p.Activity(monitor.StateDrawing, doc, start, elapsed); got.State != want {
+	if got := p.Activity(monitor.StateDrawing, doc, start, nil); got.State != "" {
+		t.Fatal("untracked total", got)
+	}
+	for elapsed, want := range map[time.Duration]string{0: "Total: <1m", time.Second: "Total: <1m", 5 * time.Minute: "Total: 5m"} {
+		if got := p.Activity(monitor.StateDrawing, doc, start, &elapsed); got.State != want {
 			t.Fatal(got)
 		}
 	}
 	for _, state := range []monitor.ActivityState{monitor.StateBackground, monitor.StateIdle, monitor.StateCSPWorkspace, monitor.StateUnknown, monitor.StateCSPClosed} {
-		if got := p.Activity(state, doc, start, time.Hour); strings.Contains(got.State, "Total") {
+		if got := p.Activity(state, doc, start, new(time.Hour)); strings.Contains(got.State, "Total") {
 			t.Fatal(got)
 		}
 	}
@@ -79,14 +82,14 @@ func TestShowProjectTime(t *testing.T) {
 func TestConfiguredImages(t *testing.T) {
 	p := Presenter{HideDimensions: true, Logo: "logo", Workspace: "workspace"}
 	doc := document.Result{Source: "caption", Width: 100, Height: 200}
-	if got := p.Activity(monitor.StateDrawing, doc, time.Time{}, 0); got.State != "" || got.Image != "logo" {
+	if got := p.Activity(monitor.StateDrawing, doc, time.Time{}, nil); got.State != "" || got.Image != "logo" {
 		t.Fatal(got)
 	}
-	if got := p.Activity(monitor.StateCSPWorkspace, doc, time.Time{}, 0); got.Image != "workspace" {
+	if got := p.Activity(monitor.StateCSPWorkspace, doc, time.Time{}, nil); got.Image != "workspace" {
 		t.Fatal(got)
 	}
 	p.Workspace = ""
-	if got := p.Activity(monitor.StateCSPWorkspace, doc, time.Time{}, 0); got.Image != "logo" {
+	if got := p.Activity(monitor.StateCSPWorkspace, doc, time.Time{}, nil); got.Image != "logo" {
 		t.Fatal(got)
 	}
 }

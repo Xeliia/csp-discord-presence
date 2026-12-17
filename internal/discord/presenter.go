@@ -44,7 +44,9 @@ func (p *Presenter) Sent(now time.Time, a Activity) {
 	p.nextUpdate = now.Add(UpdateInterval)
 }
 
-func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, started time.Time, total time.Duration) Activity {
+// A nil total means no project is tracked. An identified new project has
+// zero recorded time and can show "<1m" on its first activity.
+func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, started time.Time, total *time.Duration) Activity {
 	label := p.Project
 	if label == "" && p.ShowName {
 		label = doc.Name
@@ -77,11 +79,11 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 		if w, h := doc.Dimensions(p.ShowDockedDimensions); !p.HideDimensions && w > 0 && h > 0 {
 			a.State = fmt.Sprintf("%d × %d px", w, h)
 		}
-		if p.ShowProjectTime && total > 0 {
+		if p.ShowProjectTime && total != nil {
 			if a.State != "" {
 				a.State += " · "
 			}
-			a.State += "Total: " + formatTime(total)
+			a.State += "Total: " + formatTime(*total)
 		}
 		if !started.IsZero() {
 			a.Start = started.Unix()

@@ -15,8 +15,31 @@ import (
 func TestCanvasOnlyTimer(t *testing.T) {
 	s := app.Status{State: monitor.StateDrawing, CanvasOnly: true, Tracking: true, DrawingElapsed: 65 * time.Second}
 	items := menu(s, storage.Day{}, nil)
-	if !strings.Contains(items[0].label, "Drawing  ·  1m5s") || !slices.Contains(items, item{label: "Name unreadable · project time not saved"}) {
+	if !slices.Contains(items, item{label: "This session  ·  1m 05s"}) || !slices.Contains(items, item{label: "Name unreadable · project time not saved"}) {
 		t.Fatal(items)
+	}
+}
+
+func TestSeparateDrawingTimes(t *testing.T) {
+	s := app.Status{State: monitor.StateDrawing, Tracking: true, ProjectTracked: true, DrawingElapsed: 2 * time.Minute, ProjectTotal: 3*time.Hour + 2*time.Minute}
+	for _, hidden := range []bool{false, true} {
+		s.Hidden = hidden
+		items := menu(s, storage.Day{Duration: time.Hour}, nil)
+		for _, label := range []string{"This session  ·  2m 00s", "Project total  ·  3h 02m 00s", "Today  ·  1h 00m 00s"} {
+			if !slices.Contains(items, item{label: label}) {
+				t.Fatal("missing", label, items)
+			}
+		}
+	}
+	s.State = monitor.StateBackground
+	if items := menu(s, storage.Day{}, nil); !slices.Contains(items, item{label: "Last session  ·  2m 00s"}) || !slices.Contains(items, item{label: "Project total  ·  3h 02m 00s"}) {
+		t.Fatal(items)
+	}
+	s.Paused = true
+	for _, entry := range menu(s, storage.Day{}, nil) {
+		if strings.Contains(entry.label, "Project total") || strings.Contains(entry.label, "Last session") {
+			t.Fatal("stale project", entry)
+		}
 	}
 }
 
@@ -26,7 +49,7 @@ func TestMenuStatus(t *testing.T) {
 	entries := menu(s, d, nil)
 	for _, want := range []item{
 		{label: "CSP Presence  ·  Paused"}, {label: "Discord hidden"},
-		{label: "Today  ·  1h0m1s"}, {label: "1 project  ·  3 sessions"},
+		{label: "Today  ·  1h 00m 01s"}, {label: "1 project  ·  3 sessions"},
 		{label: "Hide Discord activity", command: privacy, checked: true},
 		{label: "Resume watcher", command: pause}, {label: "Exit CSP Presence", command: quit},
 	} {

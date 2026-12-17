@@ -35,10 +35,7 @@ func activity(s app.Status) string {
 	case s.State == monitor.StateBackground:
 		return "In background"
 	case s.State == monitor.StateDrawing:
-		if s.Hidden {
-			return "Drawing"
-		}
-		return "Drawing  ·  " + s.DrawingElapsed.Truncate(time.Second).String()
+		return "Drawing"
 	case s.State == monitor.StateIdle:
 		return "Idle"
 	default:
@@ -72,8 +69,46 @@ func plural(n int, unit string) string {
 	return fmt.Sprintf("%d %s", n, unit)
 }
 
+func durationLabel(d time.Duration) string {
+	seconds := d / time.Second
+	if seconds >= 3600 {
+		return fmt.Sprintf("%dh %02dm %02ds", seconds/3600, seconds/60%60, seconds%60)
+	}
+	if seconds >= 60 {
+		return fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
+	}
+	return fmt.Sprintf("%ds", seconds)
+}
+
+func canvasTimes(s app.Status) []item {
+	if s.Paused || (s.State != monitor.StateDrawing && s.State != monitor.StateBackground && s.State != monitor.StateIdle) {
+		return nil
+	}
+	var rows []item
+	if s.State == monitor.StateDrawing {
+		rows = append(rows, item{label: "This session  ·  " + durationLabel(s.DrawingElapsed)})
+	} else if s.DrawingElapsed > 0 {
+		rows = append(rows, item{label: "Last session  ·  " + durationLabel(s.DrawingElapsed)})
+	}
+	if s.Tracking && !s.TrackingUnavailable && !s.Retrying {
+		switch {
+		case s.ProjectTracked:
+			rows = append(rows, item{label: "Project total  ·  " + durationLabel(s.ProjectTotal)})
+		case s.CanvasOnly:
+			rows = append(rows, item{label: "Name unreadable · project time not saved"})
+		case s.State == monitor.StateDrawing:
+			rows = append(rows, item{label: "Project excluded from history"})
+		}
+	}
+	return rows
+}
+
 func menu(s app.Status, day storage.Day, readErr error) []item {
 	entries := []item{{label: "CSP Presence  ·  " + activity(s)}, {label: connection(s)}, {}}
+	if rows := canvasTimes(s); len(rows) > 0 {
+		entries = append(entries, rows...)
+		entries = append(entries, item{})
+	}
 	switch {
 	case !s.Tracking:
 		entries = append(entries, item{label: "History off"})
@@ -82,14 +117,11 @@ func menu(s app.Status, day storage.Day, readErr error) []item {
 	case readErr != nil:
 		entries = append(entries, item{label: "Today's history unavailable"})
 	default:
-		entries = append(entries, item{label: "Today  ·  " + day.Duration.Truncate(time.Second).String()},
+		entries = append(entries, item{label: "Today  ·  " + durationLabel(day.Duration)},
 			item{label: plural(day.Projects, "project") + "  ·  " + plural(day.Sessions, "session")})
 	}
 	if s.Retrying {
 		entries = append(entries, item{label: "History paused · retrying"})
-	}
-	if s.CanvasOnly && s.Tracking && !s.Paused && !s.TrackingUnavailable {
-		entries = append(entries, item{label: "Name unreadable · project time not saved"})
 	}
 	entries = append(entries, item{})
 	if s.Discord {

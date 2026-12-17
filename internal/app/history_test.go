@@ -16,6 +16,67 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 )
 
+func TestProjectTotalAcrossDaysAndRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	zone := time.FixedZone("UTC+8", 8*60*60)
+	first := time.Date(2026, 12, 17, 23, 58, 0, 0, zone)
+	s := sample(true, document.Result{Name: "Study"})
+	for day := 0; day < 2; day++ {
+		store, err := storage.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := NewControls(true, true)
+		p := new(fakePresence)
+		r := Runner{
+			Log: slog.New(slog.DiscardHandler), Controls: c, Observe: func() (Sample, error) { return s, nil },
+			Tracker:   &tracker.Tracker{History: store, Identity: tracker.Identity{PrivateKey: make([]byte, 32)}},
+			Presenter: discord.Presenter{ShowProjectTime: true},
+			Publish:   func(a discord.Activity) (Presence, error) { return p, p.Update(a) },
+		}
+		start := first.Add(time.Duration(day) * 5 * time.Minute)
+		end := start.Add(70 * time.Second)
+		for now := start; !now.After(end); now = now.Add(2 * time.Second) {
+			pollAt(&r, now)
+		}
+		got := c.Snapshot()
+		want := time.Duration(day+1) * 70 * time.Second
+		if !got.ProjectTracked || got.DrawingElapsed != 70*time.Second || got.ProjectTotal != want {
+			t.Fatal("tray", day, got)
+		}
+		today, err := storage.Today(path, end, got.Progress)
+		if err != nil || today.Duration != 70*time.Second || today.Sessions != 1 {
+			t.Fatal("today", today, err)
+		}
+		if len(p.updates) == 0 || p.updates[0].State != []string{"Total: <1m", "Total: 1m"}[day] || p.updates[0].Start != start.Unix() {
+			t.Fatal("first public card", day, p.updates)
+		}
+		s.Observation.CSPForeground = false
+		pollAt(&r, end.Add(2*time.Second))
+		if bg := c.Snapshot(); bg.ProjectTotal != want || bg.DrawingElapsed != 70*time.Second || bg.Progress.ID != 0 {
+			t.Fatal("lost total on focus change", bg)
+		}
+		s.Observation.CSPForeground = true
+		if day == 1 {
+			s.Canvas.Name = "Another drawing"
+			pollAt(&r, end.Add(4*time.Second))
+			if other := c.Snapshot(); !other.ProjectTracked || other.ProjectTotal != 0 || other.DrawingElapsed != 0 {
+				t.Fatal("stale project", other)
+			}
+			s.Canvas.Name = "Illustration"
+			pollAt(&r, end.Add(6*time.Second))
+			if excluded := c.Snapshot(); excluded.ProjectTracked {
+				t.Fatal("untracked project has a total", excluded)
+			}
+		}
+		r.stopTracking()
+		r.clear()
+		if err := store.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestPublicDrawingWithPrivateHistory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.db")
 	store, err := storage.Open(path)
@@ -58,7 +119,7 @@ func TestPublicDrawingWithPrivateHistory(t *testing.T) {
 	}
 	r.Presenter.HideDimensions = true
 	s, err := sampler.Observe()
-	if err != nil || r.Presenter.Activity(monitor.StateDrawing, s.Canvas.Result, start, 30*time.Minute).State != "Total: 30m" {
+	if err != nil || r.Presenter.Activity(monitor.StateDrawing, s.Canvas.Result, start, new(30*time.Minute)).State != "Total: 30m" {
 		t.Fatal("global dimension opt-out must override docked dimensions")
 	}
 	r.stopTracking()
