@@ -5,7 +5,7 @@ Built and checked on Windows x64 on 2026-12-17. The [README](../README.md) cover
 ## Settings and lifecycle
 
 - The watcher reads `%APPDATA%\CSPPresence\config.toml` once at launch. A missing default file uses built-in defaults. An explicit `-config` path must exist. The [example](../config.example.toml) matches the tested defaults. Unknown keys and invalid values fail startup. Use `-check-config` before launching.
-- Explicit flags override TOML. The application ID order is CLI, environment, TOML, then a build-time fallback. Neither the portable package nor the example contains an application ID. The watcher never reads notes.txt.
+- Explicit flags override TOML. The application ID order is CLI, environment, TOML, then a build-time fallback. The default release build now includes a public application ID supplied by the publisher. The repository and example keep it blank. The watcher never reads notes.txt.
 - `-preview` bypasses both history and Discord. `-discord=false` leaves tracking active unless separately disabled. Local history lives under `%LOCALAPPDATA%\CSPPresence`. See [Phase 4](phase-4-tracking.md) for the schema and recovery tests.
 - Drawing is the only state counted by default. Optional idle and background accounting requires a known project. Every state change ends the preceding time interval. Background identity can be stale for docked tabs. The timer on Discord still runs only during Drawing. The gap limit is three times the configured active polling interval.
 - Optional image keys select static assets. The workspace key falls back to the logo. Names, cumulative totals and title OCR stay opt-in. Dimensions can be hidden independently.
@@ -20,16 +20,23 @@ Run these commands in PowerShell from the repository root with Go 1.26 installed
 go mod verify
 go test -count=1 ./...
 go vet ./...
-.\scripts\build-release.ps1
+.\scripts\build-release.ps1 -ApplicationId "<PUBLIC_APPLICATION_ID>"
 .\dist\csp-presence.exe -config config.example.toml -discord=false -check-config
 .\dist\csp-presence.exe -config config.example.toml -preview -duration 10s
 ```
 
-The build script creates an unsigned, CGO-disabled Windows amd64 executable and `dist\csp-presence-windows-amd64.zip`. It includes the executable, README, example TOML and two reference assets. Keep local builds with personal defaults in the ignored bin directory. The release archive is a local artifact, separate from the source commits.
+The build script creates an unsigned, CGO-disabled Windows amd64 executable and `dist\csp-presence-windows-amd64.zip`. It includes the executable, README, example TOML and two reference assets. The release archive is a local artifact, separate from the source commits.
+
+### Pre-Phase 6 changes
+
+- Supply the public numeric ID via `-ApplicationId` or `CSP_RELEASE_APP_ID`. The script checks the packaged fallback with the runtime environment override cleared. To reproduce the original blank-ID package, pass `-Unconfigured`. Existing config overrides still work. Never include secrets.
+- The checked-in `cmd/csp-presence/rsrc_windows_amd64.syso` contains 16, 32, 48, 64 and 256 pixel icons compiled from `assets/csp_logo.png`. Run `go generate ./cmd/csp-presence` after replacing the logo. The pinned go-winres tool runs only during regeneration. The shell extracted a 32 pixel icon from the packaged executable and regeneration produced identical bytes.
+- Validation passed with an empty profile and no environment ID. The unconfigured package rejected the missing ID as expected. The configured package passed `-check-config` and preview. Neither test posted to Discord. Both versions passed archive checks during development. A live test on a different Discord account remains open.
+- SQLite initialization now waits for the first tracked canvas unless a leftover WAL triggers recovery. The connection closes when Paint closes. Startup recovery after an abrupt test process exit, reopening across Paint launches, process-name matching, all Go tests and vet passed.
 
 ## Verification matrix
 
-Module verification, the full Go test suite, vet and both local builds passed. The portable archive contained exactly the five expected files. Its executable matched the standalone binary by SHA-256. With no environment ID and a blank example ID, the portable build rejected Discord mode and accepted offline validation and preview.
+Module verification, the full Go test suite, vet and both local builds passed. The portable archive contained exactly the five expected files. Its executable matched the standalone binary by SHA-256. The original unconfigured package required an ID for Discord mode and accepted offline validation and preview.
 
 | Scenario | Evidence | Remaining check |
 |---|---|---|
@@ -43,6 +50,8 @@ Module verification, the full Go test suite, vet and both local builds passed. T
 | Paint exit or crash | Process absence, observation failures, shutdown flush and presence clearing are covered by tests. | Repeat with real Paint closing unexpectedly in a disposable environment. |
 
 ### Dormant performance
+
+**Follow-up** — The high working-set reading below did not repeat. Use the [controlled before and after measurements](known-issues.md#idle-memory-and-performance) for the current build.
 
 A stripped Windows amd64 build ran for 25 seconds with a deliberately absent test executable name, default five-second dormant polling, SQLite enabled in an isolated directory and Discord disabled. After two seconds of warm-up, ten working-set samples across 20.154 seconds averaged 47.66 MiB and peaked at 47.67 MiB. Process CPU time rose by 15.625 ms, roughly 0.08% of one logical core. This short measurement excludes active OCR, live Discord traffic and long-running memory behavior.
 

@@ -216,7 +216,7 @@ executable_names = ["CLIPStudioPaint.exe"]
 
 [discord]
 enabled = true
-application_id = ""             # Portable builds ship without an application ID
+application_id = ""             # Blank uses the public ID in configured releases
 show_document_name = false
 show_canvas_dimensions = true
 show_project_time = false

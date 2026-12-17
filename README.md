@@ -6,24 +6,31 @@ The watcher uses Paint focus and recent Windows input to distinguish drawing, id
 
 ## Quick start on Windows
 
-Extract the entire Windows x64 ZIP to a permanent folder. Open PowerShell there. The portable executable needs no Go installation. Windows 10/11 and Discord desktop are recommended for presence. For a local test without an account, run `.\csp-presence.exe -preview -duration 15s`.
+1. Extract the configured Windows x64 release ZIP to a permanent folder.
+2. Sign in to Discord desktop and double-click **csp-presence.exe**. Leave the console open or minimized.
+3. Open Clip Studio Paint. The watcher also detects Paint if it was already open. Stop with **Ctrl+C**.
 
-1. Copy `config.example.toml` to `%APPDATA%\CSPPresence\config.toml` and open it. These commands preserve an existing file.
+**No Developer Portal setup is needed for the configured release.** The publisher supplies a shared application ID when building it. The watcher uses your local Discord client. The executable icon comes from the included [logo](assets/csp_logo.png). Discord profile images are configured separately.
 
-   ```powershell
-   $folder = Join-Path $env:APPDATA 'CSPPresence'
-   New-Item -ItemType Directory -Force -Path $folder | Out-Null
-   $file = Join-Path $folder 'config.toml'
-   if (!(Test-Path -LiteralPath $file)) { Copy-Item .\config.example.toml $file }
-   notepad.exe $file
-   ```
+For a local test without publishing or saving history, open PowerShell in the extracted folder and run `.\csp-presence.exe -preview -duration 15s`. The desktop client and a registered application are needed for [Rich Presence over RPC](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence#rich-presence-without-authentication).
 
-2. Under `[discord]`, set `application_id` to your numeric Discord Application ID in quotes. For local history alone set `enabled = false` in that section. For docked tabs on Paint 4.0.3 set `title_ocr = true` under `[general]` if you want local recognition.
-3. Run `.\csp-presence.exe -check-config` and then `.\csp-presence.exe`. Leave the console open or minimized. The watcher detects Paint whether you opened it before or after the companion. Stop with **Ctrl+C**.
+### Optional settings
+
+Copy `config.example.toml` to `%APPDATA%\CSPPresence\config.toml` if you want to customize the watcher. These commands preserve an existing file.
+
+```powershell
+$folder = Join-Path $env:APPDATA 'CSPPresence'
+New-Item -ItemType Directory -Force -Path $folder | Out-Null
+$file = Join-Path $folder 'config.toml'
+if (!(Test-Path -LiteralPath $file)) { Copy-Item .\config.example.toml $file }
+notepad.exe $file
+```
+
+Leave `application_id = ""` to use the included ID. Set `enabled = false` under `[discord]` for local history alone. On Paint 4.0.3, docked tabs often need `title_ocr = true` under `[general]` for drawing detection. Run `.\csp-presence.exe -check-config` and restart after editing.
 
 ## Build from source
 
-Use Windows 10/11, Discord desktop and Go 1.26 or newer to build from source. In the [Discord Developer Portal](https://discord.com/developers/applications), create or select an application named **Clip Studio Paint** and copy its Application ID. No public key, bot token or asset upload is needed for this text-only activity.
+Source builds and packages made with `-Unconfigured` need an application ID for Discord. Use Windows 10/11 and Go 1.26 or newer to build from source. In the [Discord Developer Portal](https://discord.com/developers/applications), create or select an application named **Clip Studio Paint** and copy its Application ID. No public key, bot token or asset upload is needed for this text-only activity.
 
 From PowerShell in the repository root, replace the placeholder with the numeric ID.
 
@@ -59,7 +66,7 @@ The examples below use the source build in `bin`. For the portable package, run 
 .\bin\csp-presence.exe -startup status
 ```
 
-This registers the executable and absolute config path for your Windows user under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` as `CSPPresence`. A console opens at login. Use the file for persistent options, including the Discord ID. Temporary command-line flags are not copied. To turn it off, use `-startup remove` or set the option to false and apply again. Remove the entry before moving the executable.
+This registers the executable and absolute config path for your Windows user under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` as `CSPPresence`. A console opens at login. Use the file for persistent options, including any application ID override. Temporary command-line flags are not copied. To turn it off, use `-startup remove` or set the option to false and apply again. Remove the entry before moving the executable.
 
 ### Configuration
 
@@ -95,7 +102,7 @@ The timer measures the current uninterrupted drawing period. It restarts when yo
 
 ## Track drawing time
 
-The watcher saves active time across launches in `%LOCALAPPDATA%\CSPPresence\history.db`. This local SQLite file contains display names, session times and verified dimensions when available. It contains no artwork. Tracking continues if Discord disconnects.
+The watcher opens SQLite on the first tracked canvas or when recovering an interrupted write. It closes the connection when Paint exits. It saves active time across launches in `%LOCALAPPDATA%\CSPPresence\history.db`. This local SQLite file contains display names, session times and verified dimensions when available. It contains no artwork. Tracking continues if Discord disconnects.
 
 ```powershell
 # Show the project's cumulative time on Discord while drawing, keeping its name private
@@ -131,9 +138,11 @@ Choose one command. Stop a running watcher with Ctrl+C before changing options.
 
 ### Optional Discord images
 
-Upload the [logo](assets/csp_logo.png) and optionally the [workspace image](assets/csp_workspace.jpg) to the application's Rich Presence art assets in the Developer Portal. Copy their exact keys into `csp_logo_asset_key` and `csp_workspace_asset_key` under `[discord]`. The workspace uses the logo if its own key is empty. Leave both blank for text only. The companion sends keys to Discord and never uploads files.
+The publisher or the owner of a custom Discord application can upload the [logo](assets/csp_logo.png) and optionally the [workspace image](assets/csp_workspace.jpg) to the application's Rich Presence art assets in the Developer Portal. Copy their exact keys into `csp_logo_asset_key` and `csp_workspace_asset_key` under `[discord]`. The workspace uses the logo if its own key is empty. Leave both blank for text only. The companion sends keys to Discord and never uploads files.
 
 ## Troubleshooting and removal
+
+See [known issues and workarounds](https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/known-issues.md) for detection limits, performance measurements and proposed fixes.
 
 - **No activity** — Check `-check-config`, the application ID, Discord desktop and activity sharing. Run Paint itself. A second watcher exits if one is already running.
 - **Only generic activity** — Try `-preview -title-ocr` with a visible Paint title bar. A blocked or ambiguous reading leaves presence generic. An alias can supply a public label.
@@ -146,8 +155,17 @@ Upload the [logo](assets/csp_logo.png) and optionally the [workspace image](asse
 go test ./...
 go vet ./...
 
-# Create dist\csp-presence.exe and dist\csp-presence-windows-amd64.zip without an embedded ID
-.\scripts\build-release.ps1
+# Rebuild the checked-in x64 icon resource after changing assets/csp_logo.png
+go generate ./cmd/csp-presence
+
+# Publish a configured ZIP in dist using the project's PUBLIC numeric application ID
+.\scripts\build-release.ps1 -ApplicationId "<APPLICATION_ID>"
+
+# Or build a package for users who supply their own ID
+.\scripts\build-release.ps1 -Unconfigured
+
+# With no watcher running, sample the portable build in isolation
+.\scripts\measure-idle.ps1
 
 # Inspect local window captions without publishing a Discord activity
 go run ./cmd/csp-probe -once -discord-app-id=
@@ -155,5 +173,7 @@ go run ./cmd/csp-probe -once -discord-app-id=
 # Inspect docked-tab recognition locally, then switch to Paint
 go run ./cmd/csp-probe -title-ocr -duration 30s -discord-app-id=
 ```
+
+The release script also accepts the public ID through `CSP_RELEASE_APP_ID`. Anyone with the executable can read it. Never pass a bot token, client secret or account credentials. The build and measurement commands do not publish a Discord status.
 
 The diagnostic probe prints window captions and optional OCR text that can contain private names. The watcher's `-preview` mode prints state changes without document names. See the [project docs](https://github.com/Xeliia/csp-discord-presence/tree/main/.docs) and [Phase 5 verification log](https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/phase-5-release.md).

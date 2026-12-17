@@ -94,7 +94,7 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
 
 1. **Zero-CGO Windows builds:** Prefer `golang.org/x/sys/windows` and `modernc.org/sqlite` so `go build` works cleanly on any Windows dev machine without MinGW/GCC.
 2. **Sleep / hibernate safety:** Never blindly add `wall_now - prev_wall` to active drawing time. Track monotonic tick deltas and ignore/cap any single tick gap `> 3 × monitor_interval`.
-3. **Crash recovery:** Checkpoint active sessions to SQLite periodically (default every 60s) and immediately on state transitions. On startup, close any rows where `ended_at IS NULL` without inventing time during downtime.
+3. **Crash recovery:** Checkpoint active sessions to SQLite periodically (default every 60s) and immediately on state transitions. A leftover WAL triggers database recovery at startup. Otherwise open SQLite on the first eligible canvas. Every open closes unfinished rows at their last checkpoint. Release the connection after the final session flush when Paint closes.
 4. **Discord RPC constraints:**
    - Local IPC pipe on Windows: `\\.\pipe\discord-ipc-0` through `discord-ipc-9`.
    - Text fields are capped at 128 bytes.

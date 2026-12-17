@@ -19,6 +19,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [phase-3-activity.md](./phase-3-activity.md) | Focus, idle detection, local preview, session timestamps and verification |
 | [phase-4-tracking.md](./phase-4-tracking.md) | SQLite history, project identity, active time, recovery and privacy options |
 | [phase-5-release.md](./phase-5-release.md) | TOML configuration, Windows startup, package builds, performance and release checks |
+| [known-issues.md](./known-issues.md) | Current limitations, practical workarounds, proposed fixes, shared Discord ID and memory measurements |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -31,6 +32,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - **Phase 3 implemented** — [Activity states](./phase-3-activity.md) now drive Discord presence. A local preview verified workspace, drawing, background, idle and return transitions. Unconfirmed samples use the generic fallback.
 - **Phase 4 implemented** — [Local project tracking](./phase-4-tracking.md) persists drawing time across launches. Sharing cumulative time on Discord is opt-in. Preview skips history entirely.
 - **Phase 5 release candidate** — [Configuration and lifecycle](./phase-5-release.md) are implemented with a portable Windows build. Finish the remaining live checks before marking v1.0 stable. Tray controls are still deferred.
+- **Pre-Phase 6 follow-up** — Configured packages now include the publisher's Discord ID and a multi-size Windows executable icon. The watcher defers SQLite work and reduces process-scan allocations. See [known issues](./known-issues.md) before planning further work.
 
 ## Quick Commands (Windows / PowerShell)
 
