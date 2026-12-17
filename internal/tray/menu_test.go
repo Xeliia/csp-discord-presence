@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Xeliia/csp-discord-presence/internal/app"
+	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 )
@@ -21,23 +22,24 @@ func TestCanvasOnlyTimer(t *testing.T) {
 }
 
 func TestSeparateDrawingTimes(t *testing.T) {
-	s := app.Status{State: monitor.StateDrawing, Tracking: true, ProjectTracked: true, DrawingElapsed: 2 * time.Minute, ProjectTotal: 3*time.Hour + 2*time.Minute}
+	s := app.Status{State: monitor.StateDrawing, Tracking: true, ProjectTracked: true, DrawingElapsed: 2 * time.Minute, ProjectTotal: 3*time.Hour + 2*time.Minute,
+		WorkTime: document.WorkTime{Enabled: true, Known: true, Minutes: 1691}}
 	for _, hidden := range []bool{false, true} {
 		s.Hidden = hidden
 		items := menu(s, storage.Day{Duration: time.Hour}, nil)
-		for _, label := range []string{"This session  ·  2m 00s", "Project total  ·  3h 02m 00s", "Today  ·  1h 00m 00s"} {
+		for _, label := range []string{"This session  ·  2m 00s", "Paint Work time  ·  28h 11m", "Tracked here  ·  3h 02m 00s", "Today  ·  1h 00m 00s"} {
 			if !slices.Contains(items, item{label: label}) {
 				t.Fatal("missing", label, items)
 			}
 		}
 	}
 	s.State = monitor.StateBackground
-	if items := menu(s, storage.Day{}, nil); !slices.Contains(items, item{label: "Last session  ·  2m 00s"}) || !slices.Contains(items, item{label: "Project total  ·  3h 02m 00s"}) {
+	if items := menu(s, storage.Day{}, nil); !slices.Contains(items, item{label: "Last session  ·  2m 00s"}) || !slices.Contains(items, item{label: "Tracked here  ·  3h 02m 00s"}) {
 		t.Fatal(items)
 	}
 	s.Paused = true
 	for _, entry := range menu(s, storage.Day{}, nil) {
-		if strings.Contains(entry.label, "Project total") || strings.Contains(entry.label, "Last session") {
+		if strings.Contains(entry.label, "Tracked here") || strings.Contains(entry.label, "Last session") {
 			t.Fatal("stale project", entry)
 		}
 	}

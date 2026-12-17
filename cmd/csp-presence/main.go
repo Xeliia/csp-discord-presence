@@ -105,14 +105,24 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		defer cancel()
 	}
 	detector := document.WindowDetector{}
+	var title *document.TitleReader
 	if opts.General.TitleOCR {
 		logger.Info("local Paint title bar OCR enabled")
-		detector.ReadTitle = new(document.TitleReader).Read
+		title = new(document.TitleReader)
+		detector.ReadTitle = title.Read
 	}
 	sampler := app.Sampler{
 		Windows:   func() (monitor.Snapshot, error) { return monitor.PaintWindows(opts.Process.Names) },
 		Idle:      activity.IdleDuration,
 		Documents: document.Resolver{Detector: detector, PollInterval: time.Duration(opts.Activity.PollSeconds) * time.Second},
+	}
+	path, _ := historyPath()
+	setup := tray.WorkSetup{TitleOCR: title != nil, Share: opts.Discord.ShowTime && opts.Discord.Enabled}
+	if path != "" {
+		setup.Reader = document.OpenWorkReader(filepath.Join(filepath.Dir(path), "work-time.json"))
+		sampler.WorkTime = func(w monitor.Window) document.WorkTime {
+			return setup.Reader.Read(w, title)
+		}
 	}
 	runner := app.Runner{
 		Log:             logger,
@@ -163,8 +173,7 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		defer cancel()
 		controls := app.NewControls(opts.Discord.Enabled, opts.Tracking.Enabled)
 		// A missing path also prevents openHistory from making a tracker.
-		path, _ := historyPath()
-		icon, err := tray.Start(controls, path, cancel)
+		icon, err := tray.Start(controls, path, cancel, setup)
 		if err != nil {
 			return fmt.Errorf("could not create the tray icon: %w. Try -tray=false for console mode", err)
 		} else {

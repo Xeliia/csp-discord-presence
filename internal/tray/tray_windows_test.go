@@ -7,6 +7,7 @@ import (
 	"unsafe"
 
 	"github.com/Xeliia/csp-discord-presence/internal/app"
+	"github.com/Xeliia/csp-discord-presence/internal/document"
 )
 
 func TestWindowsMenu(t *testing.T) {
@@ -35,6 +36,20 @@ func TestWindowsMenu(t *testing.T) {
 	icon.dispatch(0)
 	if s := c.Snapshot(); !s.Paused || !s.Hidden || exited {
 		t.Fatal("dismiss changed controls", s)
+	}
+	icon.dispatch(pause)
+	icon.work.Reader = document.OpenWorkReader(filepath.Join(t.TempDir(), "row.json"))
+	menuWithSetup := icon.buildMenu()
+	if menuWithSetup == 0 {
+		t.Fatal("missing setup menu")
+	}
+	defer destroyMenu.Call(menuWithSetup)
+	flags, _, _ := getState.Call(menuWithSetup, calibrate, 0)
+	if int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("missing setup action")
+	}
+	if flags, _, _ := getState.Call(menuWithSetup, forgetWork, 0); int32(flags) != -1 {
+		t.Fatal("forget before calibration")
 	}
 	icon.dispatch(quit)
 	if !exited {

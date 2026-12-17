@@ -21,7 +21,7 @@ func TestWindowsTrayLifecycle(t *testing.T) {
 	}
 	for range 2 {
 		ctx, cancel := context.WithCancel(t.Context())
-		icon, err := tray.Start(app.NewControls(false, false), filepath.Join(t.TempDir(), "missing.db"), cancel)
+		icon, err := tray.Start(app.NewControls(false, false), filepath.Join(t.TempDir(), "missing.db"), cancel, tray.WorkSetup{})
 		if err != nil {
 			cancel()
 			t.Fatal(err)

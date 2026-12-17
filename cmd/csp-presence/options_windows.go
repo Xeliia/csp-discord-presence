@@ -40,7 +40,7 @@ func parseOptions(args []string) (options, error) {
 	fs.DurationVar(&o.idleThreshold, "idle-threshold", time.Duration(o.Activity.IdleMinutes)*time.Minute, "inactivity before a focused canvas becomes idle")
 	fs.BoolVar(&o.Discord.Enabled, "discord", true, "publish Discord presence")
 	fs.BoolVar(&o.Discord.ShowName, "show-document-name", false, "share canvas names on Discord")
-	fs.BoolVar(&o.Discord.ShowTime, "show-project-time", false, "share cumulative project time on Discord")
+	fs.BoolVar(&o.Discord.ShowTime, "show-project-time", false, "share Paint Work time when configured, otherwise locally tracked time")
 	fs.BoolVar(&o.General.ExitOnClose, "exit-on-close", false, "wait for Paint and exit when it closes")
 	fs.BoolVar(&o.General.Tray, "tray", o.General.Tray, "show watcher controls in the Windows notification area")
 	fs.BoolVar(&o.General.TitleOCR, "title-ocr", false, "use Windows OCR on the focused Paint title bar")

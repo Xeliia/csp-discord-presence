@@ -14,6 +14,8 @@ const (
 	privacy = 1 + iota
 	pause
 	quit
+	calibrate
+	forgetWork
 )
 
 type item struct {
@@ -90,10 +92,15 @@ func canvasTimes(s app.Status) []item {
 	} else if s.DrawingElapsed > 0 {
 		rows = append(rows, item{label: "Last session  ·  " + durationLabel(s.DrawingElapsed)})
 	}
+	if s.WorkTime.Known {
+		rows = append(rows, item{label: "Paint Work time  ·  " + s.WorkTime.String()})
+	} else if s.WorkTime.Enabled {
+		rows = append(rows, item{label: "Paint Work time unavailable"})
+	}
 	if s.Tracking && !s.TrackingUnavailable && !s.Retrying {
 		switch {
 		case s.ProjectTracked:
-			rows = append(rows, item{label: "Project total  ·  " + durationLabel(s.ProjectTotal)})
+			rows = append(rows, item{label: "Tracked here  ·  " + durationLabel(s.ProjectTotal)})
 		case s.CanvasOnly:
 			rows = append(rows, item{label: "Name unreadable · project time not saved"})
 		case s.State == monitor.StateDrawing:

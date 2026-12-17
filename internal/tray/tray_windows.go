@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 	"unsafe"
@@ -102,10 +103,12 @@ type Icon struct {
 	taskbar    uintptr
 	done       chan struct{}
 	displaying bool
+	work       WorkSetup
+	selecting  bool
 }
 
-func Start(controls *app.Controls, history string, exit func()) (*Icon, error) {
-	icon := &Icon{controls: controls, history: history, exit: exit, done: make(chan struct{})}
+func Start(controls *app.Controls, history string, exit func(), work WorkSetup) (*Icon, error) {
+	icon := &Icon{controls: controls, history: history, exit: exit, done: make(chan struct{}), work: work}
 	ready := make(chan error, 1)
 	go icon.loop(ready)
 	if err := <-ready; err != nil {
@@ -206,11 +209,24 @@ func windowProc(hwnd, id, w, l uintptr) uintptr {
 			}
 			return 0
 		case wmClose:
+			i.cancelSetup()
 			postQuit.Call(0)
 			return 0
 		case wmEndSession:
 			if w != 0 {
 				i.exit()
+			}
+			return 0
+		case wmTimer:
+			if w == setupTimer && i.selecting {
+				i.cancelSetup()
+				i.notify("Selection expired. Choose Set up Paint Work time to try again.", windows.MB_OK)
+			}
+			return 0
+		case wmHotkey:
+			if w == setupHotkey && i.selecting {
+				i.cancelSetup()
+				i.finishSetup()
 			}
 			return 0
 		case wmIcon:
@@ -240,7 +256,15 @@ func (i *Icon) buildMenu() uintptr {
 	if h == 0 {
 		return 0
 	}
-	for _, entry := range menu(status, day, err) {
+	entries := menu(status, day, err)
+	if i.work.Reader != nil && !status.Paused {
+		options := []item{{label: "Set up Paint Work time…", command: calibrate}}
+		if i.work.Reader.Enabled() {
+			options = append(options, item{label: "Forget Work time row…", command: forgetWork})
+		}
+		entries = slices.Insert(entries, len(entries)-2, options...)
+	}
+	for _, entry := range entries {
 		var flags uintptr
 		switch {
 		case entry.label == "":
@@ -279,7 +303,13 @@ func (i *Icon) dispatch(selected uintptr) {
 	case privacy:
 		i.controls.TogglePrivacy()
 	case pause:
+		i.cancelSetup()
 		i.controls.TogglePause()
+	case calibrate:
+		i.beginSetup()
+	case forgetWork:
+		i.cancelSetup()
+		i.forgetSetup()
 	case quit:
 		i.exit()
 	}
