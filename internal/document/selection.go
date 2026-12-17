@@ -58,6 +58,12 @@ func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
 		r.last = Selection{}
 	case s.Focus == monitor.FocusPaint:
 		next := r.focused(s.Windows)
+		// Zoom and recognition quality can change size evidence independently
+		// of project identity. Do not restart a confirmed drawing on those changes.
+		if next.Source == "ocr" && next.Name != "" && r.last.Name == next.Name &&
+			r.last.PID == next.PID && r.last.HWND == next.HWND && r.last.Source == "ocr" {
+			r.last.dockedSize = next.dockedSize
+		}
 		// A new OCR canvas needs two consecutive foreground polls on the same
 		// Paint process and window. Never show the previous tab while waiting.
 		if next.Source == "ocr" && next.HasCanvas() && next != r.last && next != pending {

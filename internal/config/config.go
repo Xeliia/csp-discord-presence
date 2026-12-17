@@ -23,14 +23,16 @@ type Settings struct {
 		Names []string `toml:"executable_names"`
 	} `toml:"process"`
 	Discord struct {
-		Enabled        bool   `toml:"enabled"`
-		AppID          string `toml:"application_id"`
-		Username       string `toml:"username"`
-		ShowName       bool   `toml:"show_document_name"`
-		ShowDimensions bool   `toml:"show_canvas_dimensions"`
-		ShowTime       bool   `toml:"show_project_time"`
-		Logo           string `toml:"csp_logo_asset_key"`
-		Workspace      string `toml:"csp_workspace_asset_key"`
+		Enabled              bool   `toml:"enabled"`
+		AppID                string `toml:"application_id"`
+		Username             string `toml:"username"`
+		ShowName             bool   `toml:"show_document_name"`
+		AllowPrivateName     bool   `toml:"allow_name_with_private_history"`
+		ShowDimensions       bool   `toml:"show_canvas_dimensions"`
+		ShowDockedDimensions bool   `toml:"show_docked_dimensions"`
+		ShowTime             bool   `toml:"show_project_time"`
+		Logo                 string `toml:"csp_logo_asset_key"`
+		Workspace            string `toml:"csp_workspace_asset_key"`
 	} `toml:"discord"`
 	Activity struct {
 		IdleMinutes    int `toml:"idle_threshold_minutes"`

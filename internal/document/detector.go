@@ -24,7 +24,21 @@ type Result struct {
 	Width, Height int
 	Source        string
 	Workspace     bool
-	CanvasOnly    bool // Title confirms a canvas but no reliable project identity.
+	CanvasOnly    bool   // Title confirms a canvas but no reliable project identity.
+	dockedSize    [2]int // Cross-checked OCR, never used for identity or storage.
+}
+
+// Dimensions keeps a single OCR reading out of public activity. The native
+// size remains the only one eligible for storage.
+func (r Result) Dimensions(allowDocked bool) (int, int) {
+	switch {
+	case r.Source == "caption":
+		return r.Width, r.Height
+	case r.Source == "ocr" && allowDocked:
+		return r.dockedSize[0], r.dockedSize[1]
+	default:
+		return 0, 0
+	}
 }
 
 type Detector interface {
@@ -83,14 +97,51 @@ func ValidLabel(s string) bool {
 		!strings.ContainsAny(s, `\/:*?"<>|`) && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) < 0
 }
 
-// OCR can misread digits in the size/zoom block. Use it only as evidence
-// of a canvas, and require agreement on the display name at multiple scales.
+// The permissive name and canvas patterns tolerate bad digits. Neither
+// supplies the dimensions shown on Discord.
 var recognized = regexp.MustCompile(`(?i)^(.+?)\s*\(\s*[0-9]{1,6}\s*[x×]\s*[[:alnum:]]{1,8}\s*px\s*[^()]{1,40}%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
 
 // Windows OCR can drop everything through the width, or read the opening
 // parenthesis as a digit. Require Paint's pixel, DPI and zoom fields before
 // accepting a nameless reading. Never extract their values for display.
 var canvasSuffix = regexp.MustCompile(`(?i)[x×]\s*[[:alnum:]]{1,8}\s*px\s*[[:alnum:].,]{1,10}\s*dpi\s*[0-9][0-9.,]{0,7}\s*%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
+
+// The opening parenthesis matters: Windows can mistake it for a leading 1.
+// Do not repair misread digits. Require two exact size pairs and reject any
+// conflicting numeric pair, even if two other readings agree.
+var sizePair = regexp.MustCompile(`(?i)^\(\s*([1-9][0-9]{0,5})\s*[x×]\s*([1-9][0-9]{0,5})\s*px`)
+var sizeTail = regexp.MustCompile(`(?i)^\s*[0-9]+(?:[.,][0-9]+)?\s*dpi\s*[0-9]+(?:[.,][0-9]+)?\s*%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
+
+func agreedSize(lines []string) [2]int {
+	var size [2]int
+	matches := 0
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		// A name itself can contain parentheses or a size.
+		start := strings.LastIndexByte(line, '(')
+		if start < 0 {
+			continue
+		}
+		line = line[start:]
+		m := sizePair.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		w, _ := strconv.Atoi(m[1])
+		h, _ := strconv.Atoi(m[2])
+		if size[0] != 0 && size != [2]int{w, h} {
+			return [2]int{}
+		}
+		size = [2]int{w, h}
+		if sizeTail.MatchString(line[len(m[0]):]) {
+			matches++
+		}
+	}
+	if matches < 2 {
+		return [2]int{}
+	}
+	return size
+}
 
 func parseRecognized(lines string) Result {
 	parts := strings.Split(strings.TrimSpace(lines), "\n")
@@ -122,10 +173,10 @@ func parseRecognized(lines string) Result {
 		matches++
 	}
 	if matches >= 2 && !conflict {
-		return Result{Name: name, Source: "ocr"}
+		return Result{Name: name, Source: "ocr", dockedSize: agreedSize(parts)}
 	}
 	if layouts >= 2 {
-		return Result{CanvasOnly: true, Source: "ocr"}
+		return Result{CanvasOnly: true, Source: "ocr", dockedSize: agreedSize(parts)}
 	}
 	return Result{}
 }

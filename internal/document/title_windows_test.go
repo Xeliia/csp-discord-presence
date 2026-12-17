@@ -79,7 +79,13 @@ $bitmap.UnlockBits($bits)
 			for i := 0; i < b.N; i++ {
 				result := recognize(strip)
 				got := parseRecognized(result)
-				if tc.height == 22 && got == (Result{Source: "ocr", CanvasOnly: true}) {
+				w, h := got.Dimensions(true)
+				b.Logf("Name present: %t, cross-checked size: %d x %d", got.Name != "", w, h)
+				want := parseCaption(tc.title)
+				if (w != 0 || h != 0) && (w != want.Width || h != want.Height) {
+					b.Fatalf("incorrect size from synthetic OCR %q", result)
+				}
+				if tc.height == 22 && got.CanvasOnly && got.Name == "" {
 					continue
 				}
 				if got.Name != tc.name || got.Width != 0 || got.Height != 0 {

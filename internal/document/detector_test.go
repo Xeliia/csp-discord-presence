@@ -107,7 +107,7 @@ func TestDockedTitleWithoutReliableName(t *testing.T) {
 		"Study " + meta + "\n" + meta,
 		"A " + meta + "\nB " + meta + "\nA " + meta,
 	} {
-		if got := parseRecognized(lines); got != (Result{CanvasOnly: true, Source: "ocr"}) {
+		if got := parseRecognized(lines); !got.CanvasOnly || got.Name != "" || got.Source != "ocr" || got.Width != 0 || got.Height != 0 {
 			t.Fatal("expected canvas without name or dimensions", got)
 		}
 	}
@@ -116,6 +116,32 @@ func TestDockedTitleWithoutReliableName(t *testing.T) {
 		strings.Repeat(strings.Replace(meta, "PAINT", "OTHER", 1)+"\n", 3)} {
 		if got := parseRecognized(bad); got != (Result{}) {
 			t.Fatal("insufficient evidence", got)
+		}
+	}
+}
+
+func TestCrossCheckedDimensions(t *testing.T) {
+	const line = "Study (A)* (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO"
+	const compact = "Study (A)* (3500×4500px600dpi19,7%) - CLIP STUDIO PAINT PRO"
+	for _, tc := range []struct {
+		lines string
+		w, h  int
+	}{
+		{line + "\n" + compact, 3500, 4500},
+		{line + "\n" + line + "\n" + strings.Replace(line, "4500", "4508", 1), 0, 0},
+		{line + "\n" + line + "\n" + strings.Replace(line, "3500", "8500", 1), 0, 0},
+		{line + "\n" + strings.Replace(line, "4500", "45OO", 1), 0, 0},
+		{line + "\n" + strings.Replace(line, "(3500", "13500", 1), 0, 0},
+		{line + "\n" + strings.Replace(line, "600dpi", "6OOdpi", 1), 0, 0},
+		{strings.Repeat("(3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO\n", 2), 3500, 4500},
+		{strings.Repeat(strings.Replace(line, "3500", "0", 1)+"\n", 3), 0, 0},
+	} {
+		doc := parseRecognized(tc.lines)
+		if w, h := doc.Dimensions(true); w != tc.w || h != tc.h {
+			t.Errorf("lines %q: got %dx%d", tc.lines, w, h)
+		}
+		if w, h := doc.Dimensions(false); w != 0 || h != 0 || doc.Width != 0 || doc.Height != 0 {
+			t.Error("OCR entered native or default dimensions")
 		}
 	}
 }

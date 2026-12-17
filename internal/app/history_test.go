@@ -11,9 +11,69 @@ import (
 
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 )
+
+func TestPublicDrawingWithPrivateHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	w := monitor.Window{PID: 8, HWND: 42, ClassName: "742DEA58-ED6B-4402-BC11-20DFC6D08040", Title: "CLIP STUDIO PAINT", Foreground: true}
+	const title = "Study* (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO"
+	sampler := Sampler{
+		Windows: func() (monitor.Snapshot, error) {
+			return monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}}, nil
+		},
+		Idle:      func() (time.Duration, error) { return 0, nil },
+		Documents: document.Resolver{Detector: document.WindowDetector{ReadTitle: func(monitor.Window) string { return title + "\n" + title }}},
+	}
+	tr := &tracker.Tracker{History: store, Identity: tracker.Identity{PrivateKey: make([]byte, 32)}}
+	start := time.Unix(10000, 0)
+	// Seed one earlier private session, then draw on the same docked canvas.
+	for _, d := range []time.Duration{-2 * time.Hour, -time.Hour - 30*time.Minute} {
+		if _, err := tr.Record(start.Add(d), document.Result{Name: "Study"}, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tr.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	p := new(fakePresence)
+	r := Runner{
+		Log: slog.New(slog.DiscardHandler), Observe: sampler.Observe, Tracker: tr,
+		Presenter: discord.Presenter{ShowName: true, ShowDockedDimensions: true, ShowProjectTime: true},
+		Publish:   func(a discord.Activity) (Presence, error) { return p, p.Update(a) },
+	}
+	pollAt(&r, start)
+	pollAt(&r, start.Add(2*time.Second))
+	pollAt(&r, start.Add(4*time.Second))
+	want := discord.Activity{Details: "Drawing: Study", State: "3500 × 4500 px · Total: 30m", Start: start.Unix() + 2}
+	if len(p.updates) != 1 || p.updates[0] != want {
+		t.Fatal(p.updates)
+	}
+	r.Presenter.HideDimensions = true
+	s, err := sampler.Observe()
+	if err != nil || r.Presenter.Activity(monitor.StateDrawing, s.Canvas.Result, start, 30*time.Minute).State != "Total: 30m" {
+		t.Fatal("global dimension opt-out must override docked dimensions")
+	}
+	r.stopTracking()
+	r.clear()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var count int
+	err = db.QueryRow("SELECT COUNT(*) FROM projects WHERE document_key LIKE 'private:%' AND document_name LIKE 'Private %' AND canvas_width IS NULL AND canvas_height IS NULL AND total_active_seconds=1802").Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatal("project history must remain pseudonymous", count, err)
+	}
+}
 
 func TestOptionalTimePolicies(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.db")

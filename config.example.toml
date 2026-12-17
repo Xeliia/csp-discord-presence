@@ -21,7 +21,11 @@ application_id = ""
 # never receive the activity. This setting is stored in plain text locally.
 username = ""
 show_document_name = false
+# Require both switches to share the Paint display name with private history.
+allow_name_with_private_history = false
 show_canvas_dimensions = true
+# Also allow matching title OCR dimensions. Requires title_ocr and show_canvas_dimensions.
+show_docked_dimensions = false
 show_project_time = false
 # Optional Developer Portal asset keys. Empty keys give text-only presence.
 csp_logo_asset_key = ""

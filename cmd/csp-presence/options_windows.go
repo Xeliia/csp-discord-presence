@@ -46,7 +46,7 @@ func parseOptions(args []string) (options, error) {
 	fs.BoolVar(&o.General.TitleOCR, "title-ocr", false, "use Windows OCR on the focused Paint title bar")
 	fs.BoolVar(&o.Tracking.Enabled, "tracking", true, "save canvas names and active time locally")
 	fs.BoolVar(&o.Tracking.Unsaved, "track-unsaved", false, "include default names such as Illustration1 in history")
-	fs.BoolVar(&o.Tracking.Private, "private-history", false, "pseudonymize new history and hide detected names on Discord")
+	fs.BoolVar(&o.Tracking.Private, "private-history", false, "pseudonymize new history and hide detected names on Discord by default")
 	binding := fs.String("local-project", "", "assign a local ID to one display name, for example Sketch=client-a")
 	fs.StringVar(&o.history, "history", "", "list, move or delete selected local sessions and exit")
 	fs.StringVar(&o.sessions, "sessions", "", "comma-separated session IDs for a history change")
@@ -146,7 +146,9 @@ func parseOptions(args []string) (options, error) {
 		}
 	}
 	o.Settings, o.idleThreshold = cfg, idle
-	if o.Tracking.Private {
+	// Older configurations may have show_document_name enabled but rely on
+	// private history suppressing it. Require a separate, explicit opt-in.
+	if o.Tracking.Private && !o.Discord.AllowPrivateName {
 		o.Discord.ShowName = false
 	}
 	o.identity, err = tracker.NewIdentity(cfg.Tracking.ProjectIDs, cfg.Tracking.DefaultPatterns)

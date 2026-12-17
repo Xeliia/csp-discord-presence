@@ -20,11 +20,12 @@ type Activity struct {
 }
 
 type Presenter struct {
-	Project         string
-	ShowName        bool
-	ShowProjectTime bool
-	HideDimensions  bool
-	Logo, Workspace string
+	Project              string
+	ShowName             bool
+	ShowProjectTime      bool
+	HideDimensions       bool
+	ShowDockedDimensions bool
+	Logo, Workspace      string
 
 	sent       Activity
 	nextUpdate time.Time
@@ -73,8 +74,8 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 		if label == "" {
 			a.Details = "Currently Drawing"
 		}
-		if !p.HideDimensions && doc.Width > 0 && doc.Height > 0 && doc.Source == "caption" {
-			a.State = fmt.Sprintf("%d × %d px", doc.Width, doc.Height)
+		if w, h := doc.Dimensions(p.ShowDockedDimensions); !p.HideDimensions && w > 0 && h > 0 {
+			a.State = fmt.Sprintf("%d × %d px", w, h)
 		}
 		if p.ShowProjectTime && total > 0 {
 			if a.State != "" {

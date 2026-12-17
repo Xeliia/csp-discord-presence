@@ -125,12 +125,13 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		CountBackground: opts.Tracking.Background,
 		CountIdle:       opts.Tracking.Idle,
 		Presenter: discord.Presenter{
-			Project:         strings.TrimSpace(opts.project),
-			ShowName:        opts.Discord.ShowName,
-			ShowProjectTime: opts.Discord.ShowTime,
-			HideDimensions:  !opts.Discord.ShowDimensions,
-			Logo:            opts.Discord.Logo,
-			Workspace:       opts.Discord.Workspace,
+			Project:              strings.TrimSpace(opts.project),
+			ShowName:             opts.Discord.ShowName,
+			ShowProjectTime:      opts.Discord.ShowTime,
+			HideDimensions:       !opts.Discord.ShowDimensions,
+			ShowDockedDimensions: opts.Discord.ShowDockedDimensions,
+			Logo:                 opts.Discord.Logo,
+			Workspace:            opts.Discord.Workspace,
 		},
 	}
 	if opts.Discord.Enabled && !opts.preview {

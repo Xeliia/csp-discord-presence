@@ -49,6 +49,31 @@ enabled = false
 	}
 }
 
+func TestOptInNameWithPrivateHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for _, tc := range []struct {
+		settings string
+		want     bool
+	}{
+		{"show_document_name = true", false},
+		{"allow_name_with_private_history = true", false},
+		{"show_document_name = true\nallow_name_with_private_history = true", true},
+	} {
+		settings := "[tracking]\nprivate_history = true\n[discord]\nshow_project_time = true\nshow_docked_dimensions = true\n" + tc.settings
+		if err := os.WriteFile(path, []byte(settings), 0600); err != nil {
+			t.Fatal(err)
+		}
+		o, err := parseOptions([]string{"-preview", "-config", path})
+		if err != nil || !o.Tracking.Private || !o.Discord.ShowTime || !o.Discord.ShowDockedDimensions || o.Discord.ShowName != tc.want {
+			t.Fatal("incorrect privacy options", err)
+		}
+		o, err = parseOptions([]string{"-preview", "-config", path, "-show-document-name=false"})
+		if err != nil || o.Discord.ShowName {
+			t.Fatal("explicit opt-out ignored", err)
+		}
+	}
+}
+
 func TestInvalidOptions(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	t.Setenv("CSP_DISCORD_APP_ID", "bad-id")

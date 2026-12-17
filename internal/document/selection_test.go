@@ -88,6 +88,25 @@ func TestDockedReadingInvalidation(t *testing.T) {
 	}
 }
 
+func TestSizeConfidenceDoesNotInterruptNamedCanvas(t *testing.T) {
+	w := monitor.Window{PID: 1, HWND: 2, Foreground: true, ClassName: mainClass, Title: "CLIP STUDIO PAINT"}
+	s := monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}}
+	read := saved + "\n" + saved
+	r := Resolver{Detector: WindowDetector{ReadTitle: func(monitor.Window) string { return read }}}
+	if r.Resolve(s).HasCanvas() {
+		t.Fatal("first reading was premature")
+	}
+	doc := r.Resolve(s)
+	if w, h := doc.Dimensions(true); w != 2160 || h != 3840 {
+		t.Fatal("missing agreed size")
+	}
+	read += "\n" + strings.Replace(saved, "3840", "3848", 1)
+	doc = r.Resolve(s)
+	if w, h := doc.Dimensions(true); w != 0 || h != 0 || doc.Name != "Probe" || r.Pending() {
+		t.Fatal("conflict should suppress size only")
+	}
+}
+
 func TestDockedAgreementAndExpiry(t *testing.T) {
 	w := monitor.Window{PID: 1, HWND: 2, Foreground: true, ClassName: mainClass, Title: "CLIP STUDIO PAINT"}
 	s := monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}}
