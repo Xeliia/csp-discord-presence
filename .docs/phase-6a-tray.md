@@ -46,6 +46,14 @@ The earlier synthetic 22-pixel failure was reproducible by appending Paint's edi
 
 All five synthetic OCR cases recovered the expected names and dimensions on this PC, including the same name with and without the edit marker. Go tests and vet passed. The user's actual edited title and final Discord card remain unverified. For a live check, start the watcher and open Start, then open a dated test canvas, make an edit and save. Compare the drawing label before and after saving. Check a reference app, return to Start, close Paint and finally minimize Start. Allow a Discord update interval between changes.
 
+## Session and project totals
+
+Phase 4 already stored project totals in SQLite. The tray now shows a local **This session** timer and **Project total** across days, separately from **Today** across all projects. The watcher uses the stored prior total plus live time once, even after a checkpoint. It remembers the last session and total when opening the menu moves focus away from the same canvas. Losing the canvas, switching projects or pausing clears that view. Hide continues local timing and resets only the public timer.
+
+An eligible project with zero accumulated time can show `Total: <1m` on its first Discord card. An excluded or unidentified canvas has no project total. The history list now displays the sum of closed sessions per project ID alongside individual durations and continues to honor private labels. This requires no schema change.
+
+An isolated Windows test recorded 70 seconds, closed the store, reopened it after local midnight with the same private identity and recorded another 70 seconds. The second session and day each showed 70 seconds and the project showed 140 seconds. The test also checked focus loss, switching projects, excluded names and the first Discord card. Additional tests cover hiding Discord, private history output and independent menu rows. To verify interactively, time a named drawing, switch to a second project, exit the watcher and return to the first drawing. Check that only its project total resumes.
+
 ## Original v0.1 behavior
 
 Run `.\csp-presence.exe -tray` from the extracted ZIP or add `tray = true` under the existing `[general]` heading in the settings file. A second launch leaves the existing watcher alone. Exit that watcher before changing modes. No sign-in setting is changed by enabling the tray.

@@ -15,7 +15,7 @@ Start it once and leave it running. It detects Paint even if you opened Paint fi
 ## Features
 
 - **Automatic Discord Rich Presence.** Show when you're drawing, taking a break or looking at references in another app. CSP Presence reconnects if Discord restarts.
-- **Two ways to track time.** A timer shows your current drawing session. Local history adds up your time on the same project across days.
+- **Session and project time.** See how long you've been drawing this session and how much time you've recorded on the same project across days. Project totals require a recognized, eligible canvas name.
 - **Windows tray controls (preview).** Check today's time, projects and sessions. Hide your Discord activity, pause tracking or quit from the icon near the clock.
 - **Control over what you share.** Keep document names private, use a public label like *Sketchbook*, or share a recognized name and project total.
 - **Local drawing history.** Review sessions, correct project assignments and delete selected entries. You can keep recording time while Discord is closed.
@@ -98,7 +98,15 @@ This option uses Windows PowerShell and Windows text recognition (OCR) on a narr
 .\csp-presence.exe -tray
 ```
 
-Click the logo near the clock or look under **Show hidden icons**. The menu shows today's tracked time, project count and session count without document names. Reopen it to refresh.
+Click the logo near the clock or look under **Show hidden icons**. Reopen the menu to refresh it. The current source build separates three readings without showing document names.
+
+| Tray row | What it measures |
+|---|---|
+| **This session** | The current uninterrupted drawing period. If focus moves away, **Last session** retains that period while the same canvas stays identified. Returning starts a fresh session. |
+| **Project total** | All tracked time for the recognized drawing, including this session and earlier days. Hiding Discord activity leaves local tracking running. |
+| **Today** | Tracked time for all projects since local midnight. The counts below it cover the same day. |
+
+The v0.1.1 download shows today's summary only. An unreadable name or an excluded default name still allows a session timer. The tray explains why no project total is available.
 
 | Menu item | What it does |
 |---|---|
@@ -200,7 +208,7 @@ private_history = true
 
 - Paint supplies a display name, usually without the file extension. Turn off `show_document_name` to stop sharing it. The background card can include the name. Dimensions and totals appear only while drawing.
 - For docked tabs, two complete title readings must agree on the size. Conflicting readings hide it. OCR can repeat the same mistake. Detach the tab for a native caption if fields are missing or incorrect.
-- The total includes eligible time CSP Presence has recorded for that project, including previous sessions. It starts at `<1m` once time accrues. The app cannot recover hours spent before tracking began. An unreadable name or excluded project has no total.
+- The total includes eligible time CSP Presence has recorded for that project, including previous sessions. A new tracked drawing shows `Total: <1m` from its first card. The app cannot recover hours spent before tracking began. An unreadable name or excluded project has no total.
 - Before using v0.1.1 again, remove `allow_name_with_private_history` and `show_docked_dimensions`. Older versions reject unknown settings.
 
 ## Drawing history
@@ -233,6 +241,8 @@ Mappings match exact names ignoring case. IDs accept 1–64 letters A–Z, digit
 <summary><strong>List, correct or delete past sessions</strong></summary>
 
 Exit CSP Presence first and back up the closed database before editing. These commands work offline. The list shows saved names, so use `-history list -private-history` to hide them when sharing your screen.
+
+In the current source build, **Duration** is the length of one session. **Project total** sums all closed sessions for that project ID across dates. It repeats on each row for that project.
 
 ```powershell
 .\csp-presence.exe -history list
