@@ -23,6 +23,7 @@ flowchart LR
     S["storage/sqlite<br/>WAL SQLite DB"]
     DP["discord/presenter<br/>Diff & rate-limit"]
     DC["discord/client<br/>Local IPC pipe"]
+    UI["tray<br/>Optional Windows menu"]
 
     P --> R
     W --> R
@@ -34,6 +35,8 @@ flowchart LR
     E --> DP
     T --> DP
     DP --> DC
+    UI <-->|Controls and status| R
+    S -->|Daily totals on demand| UI
 ```
 
 ---
@@ -80,6 +83,7 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
 |---|---|---|
 | `cmd/csp-presence` | Entrypoint, option precedence, explicit login registration, Windows named mutex (`Local\CSPPresenceSingleton`), signal/shutdown wiring | Windows |
 | `internal/app` | Main tick loop, dormant vs active polling intervals, sleep/hibernate gap guard | No |
+| `internal/tray` | Notification icon, menu labels and actions, console detachment | Native events on Windows |
 | `internal/monitor` | Process detection, foreground/main window inspection, pure `EvaluateState()` | Process/Window: Yes (`_windows.go`); State: No |
 | `internal/document` | Canvas selection, native title parser, optional local title-strip OCR. No artwork files are read. | OCR on Windows |
 | `internal/activity` | `GetLastInputInfo` wrapper returning elapsed time since last user input | Yes (`_windows.go`) |
@@ -106,12 +110,13 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
    - Default (`exit_when_csp_closes = false`): Resident lightweight watcher polling lazily (every ~5s) while CSP is closed, ramping up when CSP starts.
    - Optional (`exit_when_csp_closes = true`) waits for the first successful Paint detection, then exits after a confirmed closure.
    - Startup registration uses `-startup apply` with a saved TOML file. Ordinary launches and preview never write registry settings.
+   - [Tray mode](./phase-6a-tray.md) is opt-in. One Windows message thread passes requests through a synchronized status snapshot and a buffered wake signal. The runner owns all Discord operations and history writes. Hide suppresses publishing. Pause also ends local timing and switches to process checks only. Neither changes the configured tracking policy.
 
 ---
 
 ## 5. SQLite schema v1
 
-The [storage package](../internal/storage/sqlite.go) applies the initial migration inside a transaction and rejects newer schema versions. The single-instance watcher opens one SQLite connection with WAL and foreign keys enabled. It restores unfinished sessions at their last checkpoint. See [Phase 4](./phase-4-tracking.md) for timing and identity rules.
+The [storage package](../internal/storage/sqlite.go) applies the initial migration inside a transaction and rejects newer schema versions. The single-instance watcher opens one SQLite writer with WAL and foreign keys enabled. It restores unfinished sessions at their last checkpoint. The tray opens a short-lived read-only connection for today's timing data when history exists. See [Phase 4](./phase-4-tracking.md) for timing and identity rules.
 
 ```sql
 CREATE TABLE projects (

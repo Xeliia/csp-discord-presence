@@ -1,6 +1,6 @@
 # Phase 5 — Windows release candidate
 
-Built and checked on Windows x64 on 2026-12-17. The [README](../README.md) covers installation, settings, the Discord Developer Portal, troubleshooting and removal. The watcher remains a console application. A tray and installer are future work.
+Built and checked on Windows x64 on 2026-12-17. The [README](../README.md) covers installation, settings, the Discord Developer Portal, troubleshooting and removal. Phase 5 shipped a console watcher. The [Phase 6A preview](phase-6a-tray.md) adds optional tray controls. The installer is future work.
 
 ## Settings and lifecycle
 

@@ -6,7 +6,7 @@ Updated 2026-12-17 for the Windows x64 release candidate. The live Paint finding
 
 - **No Discord status at all** — Start Discord desktop, check activity sharing and open Paint itself. Run `.\csp-presence.exe -check-config`. A successful check validates local settings and ID syntax. It cannot confirm the remote application's existence or visibility to other users.
 - **Status says “In Clip Studio Paint” but no timer** — The process was detected. The watcher needs a confirmed canvas before it can attribute time. Try the local check below.
-- **Wrong name or time** — Stop the watcher with Ctrl+C. Disable name sharing and run preview before resuming history. A public alias changes only Discord text.
+- **Wrong name or time** — Stop the watcher with Ctrl+C or **Exit CSP Presence**. Disable name sharing and run preview before resuming history. A public alias changes only Discord text.
 
 From the folder containing the executable, with no other watcher running, try the following command. It reads the focused Paint title strip locally and never opens Discord or history.
 
@@ -36,7 +36,16 @@ Focus a disposable canvas, switch to another app, return to Paint and stop inter
 | A gap over three polling intervals ends a session. An abrupt exit can lose up to roughly one checkpoint interval. | Stop with Ctrl+C. Reduce `checkpoint_interval_seconds` for shorter loss windows at the cost of more writes. | Test actual suspend, hibernate and resume alongside the simulated gap tests. Verify that the next timer is fresh and downtime is absent. |
 | A locked or full database can temporarily pause tracking. | Close conflicting writers or free space. Allow time for an automatic retry. For other failures, check permissions and restart. Never delete a WAL file to clear a lock. | Busy, locked and full errors retry with delays capped at 30 seconds. The prior checkpoint stays frozen. Tests passed with an actual SQLite write lock and a page limit simulating a full disk. Paused time is excluded. Exiting while still blocked can lose pending progress. |
 | Discord updates are spaced by 15 seconds on a live connection. A brief state may be skipped. | Check the local preview first and allow a full update interval. | The presenter already keeps only the latest desired activity. Isolated IPC, closed pipe, reconnect and rapid changes are covered. Verify profile visibility with a second account before a stable release. |
-| Startup opens a console. Explorer may cache an old icon and a terminal host can show its own icon. Moving the registered executable breaks the login path. | Minimize the console. Check the executable in Explorer. Run `-startup remove` before moving it, then `-startup apply` at the new location. | Verify registration, sign-in and removal on a disposable Windows account. Separate tray controls remain outside this milestone. |
+| Startup opens a console. Moving the registered executable breaks the login path. | Set `tray = true` in `[general]` to close a dedicated console after tray registration. Run `-startup remove` before moving the program, then `-startup apply` at the new location. | A console can flash at startup. Shared terminals stay open. Verify actual sign-in and removal on a disposable Windows account. |
+
+## Windows tray preview
+
+| Symptom | Workaround | Verification and follow-up |
+|---|---|---|
+| The icon seems to be missing. | Look in the hidden icons near the clock. Stop the original watcher before relaunching with `-tray`. Use `-tray=false` for console diagnostics. | Registration failure leaves the console available. The app tries to restore its icon when Explorer recreates the taskbar. It exits if that fails. Verify a real Explorer restart and different display scales. |
+| Hide or Pause was selected but Discord still shows an activity. | Reopen the menu to check the connection. If it says **Discord clear unconfirmed**, check the profile directly. Use `-discord=false` for a local-only launch. | A reading or Discord request already in progress can delay the clear. Tests cover a click during observation, failed acknowledgment and resume. Verify disconnects with a live second account. |
+| Time still counts while hidden or publishing returns after restarting. | Use **Pause watcher** to stop both. Set `enabled = false` under `[discord]` for a persistent opt-out. Use `-private-history` for local pseudonyms. | Hide and Pause last for one watcher run. Unhiding resets the public timer. Opted-in project totals include locally counted hidden time. |
+| Today looks stale or unavailable. | Reopen the menu to refresh. Check for disabled tracking, unrecognized canvases or storage warnings. | The menu reads local timing data only on demand. Tests cover a missing database, midnight boundaries and unsaved progress. Check responsiveness with large histories before enabling by default. |
 
 ## Discord setup and distribution
 
@@ -50,7 +59,7 @@ The publisher registers **one Discord application**. A configured ZIP includes t
 
 ## Idle memory and performance
 
-The original [Phase 5 sample](phase-5-release.md#dormant-performance) measured a 47.66 MiB average working set. That high reading did **not** repeat in the controlled comparison. It should not be used as the baseline for a claimed reduction to 9.62 MiB.
+The original [Phase 5 sample](phase-5-release.md#dormant-performance) measured a 47.66 MiB average working set. The first controlled comparison below gave lower results. A [Phase 6A sample](phase-6a-tray.md#idle-memory) later reproduced the higher value on the first console launch. Repeated runs of the same executable averaged 9.73–9.83 MiB resident in console mode and 15.58–15.71 MiB in tray mode. The cause of the high reading remains open.
 
 | Windows measurement | Previous Phase 5 build | Updated build |
 |---|---:|---:|

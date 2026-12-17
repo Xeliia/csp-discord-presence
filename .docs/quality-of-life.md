@@ -47,4 +47,4 @@ go test -run TestOCRBackoff -bench BenchmarkSyntheticOCR -benchtime=1x ./interna
 
 ## Still unverified
 
-Real tablet input across drivers, Windows accessibility metadata on new Paint versions, physically suspending Windows, cross-account status visibility, actual sign-in and long-running memory use remain on the [release checklist](phase-5-release.md#verification-matrix). The checksum file accompanies the local ZIP. Signing and publishing were outside this change. Phase 6 tray features have not started.
+Real tablet input across drivers, Windows accessibility metadata on new Paint versions, physically suspending Windows, cross-account status visibility, actual sign-in and long-running memory use remain on the [release checklist](phase-5-release.md#verification-matrix). The checksum file accompanies the local ZIP. Signing and publishing were outside this change. The [Phase 6A preview](phase-6a-tray.md) documents the subsequent tray work.

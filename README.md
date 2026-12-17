@@ -7,8 +7,8 @@ The watcher uses Paint focus and recent Windows input to distinguish drawing, id
 ## Quick start on Windows
 
 1. Extract the configured Windows x64 release ZIP to a permanent folder.
-2. Sign in to Discord desktop and double-click **csp-presence.exe**. Leave the console open or minimized.
-3. Open Clip Studio Paint. The watcher also detects Paint if it was already open. Stop with **Ctrl+C**.
+2. Sign in to Discord desktop and double-click **csp-presence.exe**. Leave the console open or enable the [optional tray controls](#windows-tray-controls-preview).
+3. Open Clip Studio Paint. The watcher also detects Paint if it was already open. Stop with **Ctrl+C** or **Exit CSP Presence** in the tray.
 
 **No Developer Portal setup is needed for the configured release.** The publisher supplies a shared application ID when building it. The watcher uses your local Discord client. The executable icon comes from the included [logo](assets/csp_logo.png). Discord profile images are configured separately.
 
@@ -66,7 +66,21 @@ The examples below use the source build in `bin`. For the portable package, run 
 .\bin\csp-presence.exe -startup status
 ```
 
-This registers the executable and absolute config path for your Windows user under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` as `CSPPresence`. A console opens at login. Use the file for persistent options, including any application ID override. Temporary command-line flags are not copied. To turn it off, use `-startup remove` or set the option to false and apply again. Remove the entry before moving the executable.
+This registers the executable and absolute config path for your Windows user under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` as `CSPPresence`. Use the file for persistent options, including tray mode and any application ID override. Temporary command-line flags are not copied. To turn it off, use `-startup remove` or set the option to false and apply again. Remove the entry before moving the executable.
+
+### Windows tray controls (preview)
+
+Run `.\csp-presence.exe -tray` from the extracted folder, or set `tray = true` under `[general]` for double-click and sign-in launches. Click the logo near the clock, or look under **Show hidden icons**. The menu shows the current state and today's tracked time, project count and session count without document names. Reopen it to refresh.
+
+| Control | Effect |
+|---|---|
+| **Hide Discord activity** | Clears this app's activity while local tracking continues. Uncheck to show activity with a fresh timer. If you share project totals, those still include tracked time while hidden. |
+| **Pause watcher** | Clears activity and stops counting. Only process checks continue for Paint detection. **Resume watcher** keeps your Hide setting. |
+| **Exit CSP Presence** | Finishes the session, clears activity and removes the icon. |
+
+Hide and Pause reset when you restart the watcher. Use `[discord]` → `enabled = false` to keep publishing off across launches. For private local records, see [private history](#keep-names-out-of-new-history). If the menu says **Discord clear unconfirmed**, check Discord before assuming the status disappeared.
+
+Tray mode closes a console it owns after Windows accepts the icon. A terminal you launched it from stays open. If registration fails, the watcher stays in console mode. Use `-tray=false` to see logs. The local `-preview` command always stays in the console.
 
 ### Configuration
 
@@ -74,7 +88,7 @@ The [commented example](config.example.toml) lists every setting. The watcher us
 
 | Section | What you can change |
 |---|---|
-| general | Startup preference, exit on close, title OCR and log level (debug, info, warn or error) |
+| general | Startup preference, tray mode, exit on close, title OCR and log level (debug, info, warn or error) |
 | process | Paint executable names, matched exactly without regard to case. Use only Paint processes you trust. The Clip Studio hub is excluded. |
 | discord | Enable publishing, set the application ID, choose name, dimensions and total visibility, and supply optional image keys |
 | activity | Idle threshold in minutes (1–1440), active poll seconds (1–60) and dormant poll seconds (1–300) |
@@ -137,7 +151,7 @@ default_name_patterns = ["イラスト*", "Sin título*"]
 
 ### Correct or delete recorded sessions
 
-Stop the watcher with Ctrl+C first. These commands are local and work without Discord. Run the list command privately because it shows saved names. Add `-private-history` to hide labels.
+Stop the watcher with Ctrl+C or **Exit CSP Presence** first. These commands are local and work without Discord. Run the list command privately because it shows saved names. Add `-private-history` to hide labels.
 
 ```powershell
 .\bin\csp-presence.exe -history list
@@ -153,7 +167,7 @@ Replace the example numbers with **session IDs**. Check the dates and durations.
 
 ## Choose what to share
 
-Choose one command. Stop a running watcher with Ctrl+C before changing options.
+Choose one command. Stop a running watcher with Ctrl+C or **Exit CSP Presence** before changing options.
 
 ```powershell
 # Detect docked tabs and an empty workspace, keeping document names private
@@ -182,7 +196,7 @@ See [known issues and workarounds](https://github.com/Xeliia/csp-discord-presenc
 - **No activity** — Check `-check-config`, the application ID, Discord desktop and activity sharing. Run Paint itself. A second watcher exits if one is already running.
 - **Only generic activity** — Try `-preview -title-ocr` with a visible Paint title bar. A blocked or ambiguous reading leaves presence generic. An alias can supply a public label.
 - **History unavailable** — Brief locks and full-disk errors retry automatically. Time during the pause is excluded. For persistent failures, check that your account can write to `%LOCALAPPDATA%\CSPPresence`, then restart. Avoid editing SQLite files while the watcher runs.
-- **Uninstall** — Run `.\bin\csp-presence.exe -startup remove` from the registered location, stop the watcher with Ctrl+C and remove the application folder. Keep or delete your config and local history separately. Deleting `history.db` and its companion files permanently discards saved time.
+- **Uninstall** — Run `.\bin\csp-presence.exe -startup remove` from the registered location, stop the watcher with Ctrl+C or **Exit CSP Presence** and remove the application folder. Keep or delete your config and local history separately. Deleting `history.db` and its companion files permanently discards saved time.
 
 ## Development
 
@@ -201,6 +215,7 @@ go generate ./cmd/csp-presence
 
 # With no watcher running, sample the portable build in isolation
 .\scripts\measure-idle.ps1
+.\scripts\measure-idle.ps1 -Tray
 
 # Inspect local window captions without publishing a Discord activity
 go run ./cmd/csp-probe -once -discord-app-id=

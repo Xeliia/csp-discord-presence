@@ -303,8 +303,8 @@ See the [Phase 5 verification matrix](./phase-5-release.md) for automated covera
 **Milestone:** Daily-driver v1.0 utility ready for unattended use.
 
 ### Phase 6 — Post-v1.0 Enhancements (Optional)
-Only after v1.0 is stable in daily use:
-- System tray icon with quick toggles (privacy mode, pause tracking, view today's stats, exit).
+Release these enhancements only after v1.0 is stable in daily use.
+- [Phase 6A preview](./phase-6a-tray.md) adds a system tray icon with privacy, pause, today's stats and exit. It stays off by default while the release candidate is being verified.
 - Manual workflow tags (`Sketching`, `Lineart`, `Coloring`, `Rendering`).
 - Optional Discord Rich Presence buttons (e.g., portfolio/social links).
 - Local CLI or lightweight stats export (daily/weekly hours per artwork).

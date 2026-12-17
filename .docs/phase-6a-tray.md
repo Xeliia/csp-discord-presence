@@ -1,0 +1,68 @@
+# Phase 6A — Windows tray preview
+
+Implemented on Windows x64 on 2026-12-17. The [Phase 5 release checklist](phase-5-release.md#verification-matrix) is still open. The tray is opt-in and the console remains the default. Workflow tags, buttons, exports and installation are outside this milestone.
+
+## How it works
+
+Run `.\csp-presence.exe -tray` from the extracted ZIP or add `tray = true` under the existing `[general]` heading in the settings file. A second launch leaves the existing watcher alone. Exit that watcher before changing modes. No sign-in setting is changed by enabling the tray.
+
+Open the logo near the clock to see activity, Discord status and today's local history. Windows may place it under **Show hidden icons**. Changes appear the next time the menu opens.
+
+| Action | Discord | Local behavior |
+|---|---|---|
+| Hide Discord activity | Clears this app's presence and suppresses reconnects. Showing activity again starts a new public drawing timer. | Tracking continues according to the existing settings. Shared project totals still include time counted while hidden. |
+| Pause watcher | Clears this app's activity. | Ends the session at the last confirmed reading. Checks processes at the dormant interval without new title, OCR or idle reads. Exit on Paint closure still works. |
+| Resume watcher | Honors the existing Hide choice. | Rechecks Paint and starts a new interval when eligible. The paused gap contributes zero. |
+| Exit CSP Presence | Requests a clear and closes the connection. | Uses the same shutdown path as Ctrl+C, finishes tracking and removes the icon. |
+
+Hide and Pause last for one run. For a persistent opt-out, disable Discord in the settings file. Hide is independent of [private history](../README.md#keep-names-out-of-new-history). Turning Discord off removes the Hide command. With tracking disabled, the menu skips the database entirely.
+
+## Implementation
+
+- [Native tray](../internal/tray/tray_windows.go) uses the embedded multi-size logo, [Shell_NotifyIconW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw) and [TrackPopupMenu](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-trackpopupmenu) on one Windows message thread. It adds no new Go module or service. The hidden window listens for taskbar recreation. If the icon cannot be restored, the watcher shuts down to avoid running without accessible controls.
+- A dedicated console can briefly appear before successful registration. Only a console with this process as its sole client is detached. Initial registration failure keeps console mode available. Use `-tray=false` for diagnostics. Preview and maintenance commands bypass the tray.
+- [Controls](../internal/app/controls.go) communicate with the [runner](../internal/app/runner.go) through a locked status snapshot and a wake signal. A click wakes a sleeping poll. A title read or IPC request in progress can delay the change. A clear bypasses the normal update interval. The menu reports an unconfirmed clear if Discord fails to acknowledge it.
+- [Today's totals](../internal/storage/today.go) use a separate read-only SQLite connection only when the menu opens and the database exists. The query reads session and project IDs, start times and credited durations. The current session uses the larger of the last checkpoint and the live elapsed duration. Each interval is clipped to local midnight and the current time. Only positive intervals and distinct credited projects count. No document names, paths or raw errors appear in the menu.
+
+## Verification
+
+- The Go suite and vet passed with CGO disabled. Tests cover Windows structure sizes, native menu flags, command dispatch, settings precedence, privacy during tracking, pause during a title read, failed clears, exit during observation, wake-up during a long sleep, and Paint closure while paused.
+- The optional Windows check registered and removed the embedded icon twice. Each cycle delivered a simulated `TaskbarCreated` message only to the test process's window and re-registered the icon. The four watcher control tests also passed ten consecutive runs.
+- SQLite fixtures covered a missing database, Unicode paths, more than one session per project, a running session spanning midnight and a newer checkpoint than the menu snapshot. Opening stats left the running session writable.
+- Both local programs built. The configured portable executable started in tray mode in an isolated profile with a nonexistent Paint process and Discord disabled. Timed exit worked. Preview stayed in the console. The five ZIP entries included the two original assets, and the executable and ZIP checksum matched.
+- No live Discord activity, real drawing session, user history or sign-in registration was needed.
+
+To repeat the optional native check on an interactive desktop, run from the repository root. This briefly adds the test icon twice.
+
+```powershell
+$env:CSP_TRAY_INTEGRATION = '1'
+try { go test -count=1 -v -run TestWindowsTrayLifecycle ./cmd/csp-presence }
+finally { Remove-Item Env:CSP_TRAY_INTEGRATION }
+```
+
+## Idle memory
+
+Each run used the same stripped x64 preview build, a temporary profile, no Discord, an absent Paint process, default tracking and a five-second dormant interval. The [script](../scripts/measure-idle.ps1) took ten samples two seconds apart after a two-second warmup. Results are in launch order.
+
+| Run | Mode | Mean resident MiB | Mean private commit MiB | Process CPU ms |
+|---|---|---:|---:|---:|
+| 1 | Console | 47.68 | 46.73 | 31.25 |
+| 2 | Tray | 15.66 | 47.48 | 15.63 |
+| 3 | Tray | 15.58 | 47.30 | 15.63 |
+| 4 | Console | 9.83 | 46.41 | 31.25 |
+| 5 | Tray | 15.71 | 47.45 | 31.25 |
+| 6 | Console | 9.73 | 46.12 | 31.25 |
+
+Tray mode used about 6 MiB more resident memory than the two later console runs. The first console reading is close to the earlier [47.66 MiB sample](known-issues.md#idle-memory-and-performance). Launch order alone cannot establish the cause. Private commit measures a separate allocation cost. These short samples cannot establish CPU differences or long-term memory behavior.
+
+```powershell
+.\scripts\measure-idle.ps1
+.\scripts\measure-idle.ps1 -Tray
+```
+
+## Remaining desktop checks
+
+1. In a disposable Windows profile, enable the tray in TOML and double-click the executable. Verify the dedicated console disappears, the icon is legible at different scales, mouse and keyboard activation work, and dismissal returns focus.
+2. Verify a real Explorer restart restores the icon. Repeat on sign-in with the optional startup entry. Confirm the icon disappears on Exit and after a timed run with the menu open.
+3. With a disposable canvas and a separate observer account, check Hide, Pause, Resume and Exit. Confirm the profile clears, the timer restarts after showing activity, only the expected intervals count and the menu contains no names.
+4. Measure longer idle periods after real recognition and large histories. Check whether menu opening remains responsive. Keep the existing release checks open until these observations are available.
