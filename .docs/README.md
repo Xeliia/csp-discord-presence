@@ -27,6 +27,8 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 
 ## Current Status
 
+- **v0.5** — [Paint Work time](./phase-6a-tray.md#v05-paint-work-time) adds explicit row selection and a separate Discord and tray reading from Paint's English Information palette. Local session history remains independent.
+
 - **Phase 0** — [Live findings and remaining checks](./phase-0-feasibility.md) recorded on Windows with Paint 4.0.3 and Discord desktop.
 - Paint process identity and Discord publish/clear worked. The Gaomon/Wintab sample showed idle resets. The generic window caption persisted with a canvas open. Document detection and pen reliability require more evidence.
 - **Phase 1 implemented** — [Minimal presence](./phase-1-presence.md) runs as a single-instance console watcher. A live timed test confirmed publish and clear. Automatic recovery was tested with simulated disconnects.

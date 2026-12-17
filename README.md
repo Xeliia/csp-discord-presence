@@ -8,15 +8,16 @@ CSP Presence is a Windows companion for **Clip Studio Paint**. It shows what you
 
 Start it once and leave it running. It detects Paint even if you opened Paint first. When you close Paint, CSP Presence finishes the drawing session and waits for your next one. You can also [start it automatically with Windows](#start-with-windows).
 
-**[Download v0.1.1 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1.1)** · Prerelease · [Tested setup and limitations](#tested-setup-and-limitations)
+**[Download v0.5 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/download/v0.5/csp-presence-windows-amd64.zip)** · [Release notes and SHA-256](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.5) · [Tested setup and limitations](#tested-setup-and-limitations)
 
-[Features](#features) · [Quick start](#quick-start) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
+[Quick start](#quick-start) · [Paint Work time](#show-paints-work-time) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
 
 ## Features
 
 - **Automatic Discord Rich Presence.** Show when you're drawing, taking a break or looking at references in another app. CSP Presence reconnects if Discord restarts.
 - **Session and project time.** See how long you've been drawing this session and how much time you've recorded on the same project across days. Project totals require a recognized, eligible canvas name.
-- **Windows tray controls (preview).** Check today's time, projects and sessions. Hide your Discord activity, pause tracking or quit from the icon near the clock.
+- **Paint Work time.** Show the hours and minutes from Paint's Information palette, including work from before you installed CSP Presence. [Set up the row once](#show-paints-work-time) and keep it visible.
+- **Windows tray controls.** Check today's time, projects and sessions. Hide your Discord activity, pause tracking or quit from the icon near the clock.
 - **Control over what you share.** Keep document names private, use a public label like *Sketchbook*, or share a recognized name and project total.
 - **Local drawing history.** Review sessions, correct project assignments and delete selected entries. You can keep recording time while Discord is closed.
 
@@ -27,6 +28,7 @@ I’ve only been able to test CSP Presence on my own setup. I use **Clip Studio 
 - **Other Paint versions and editions**, including EX and DEBUT, are untested. Window titles can differ, which may affect canvas recognition and time tracking.
 - **Other tablets, drivers and Windows Ink** are untested. The Windows idle timer reset during a short pen-only check. Longer drawing sessions and the full five-minute idle threshold still need verification.
 - **Docked tabs** showed a generic window title on the tested setup. If Discord only shows **In Clip Studio Paint**, try [local title recognition or a floating canvas](#detect-docked-tabs).
+- **Work time** was verified with a visible, docked English Information palette on that setup. Other languages, layouts, fonts and display scales may give no reading or an incorrect value. Floating canvases still support local tracking.
 
 If you use a different setup, [try the local preview](#try-it-without-sharing-or-saving) before relying on the totals. See [known issues](https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/known-issues.md) for other checks still in progress.
 
@@ -36,7 +38,7 @@ You'll need **Windows 10 or 11 (x64)** and **Clip Studio Paint**. For Discord ac
 
 **Default privacy settings.** Discord can show your activity, session timer and verified canvas dimensions. CSP Presence saves recognized project names and cumulative totals locally. To change what gets shared or saved, see [Privacy and sharing](#privacy-and-sharing).
 
-1. **Get the app.** Under **Assets** on the [v0.1.1 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1.1), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
+1. **Get the app.** Under **Assets** on the [v0.5 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.5), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
 2. **Launch `csp-presence.exe`.** Double-click it and find the [tray icon](#run-in-the-system-tray) near the clock, under **Show hidden icons** if needed. Upgrading from v0.1? Quit the old copy first. If you copied its settings, change `tray = false` to `tray = true` under `[general]`.
 3. **Open Paint and a canvas.** Look for **Currently Drawing** on your Discord profile. If you see **In Clip Studio Paint**, the app found Paint but couldn't confirm the canvas. [Enable docked tab detection](#detect-docked-tabs) or use a floating canvas.
 4. **Finish drawing.** Close Paint and close or minimize Clip Studio Start to clear your activity. To quit the companion too, choose **Exit CSP Presence** in the tray.
@@ -55,7 +57,7 @@ Switch to Paint and open a canvas. The console prints state changes for one minu
 
 ## What friends see on Discord
 
-The table describes the current source build. The v0.1.1 download starts showing activity only when Paint runs and uses earlier wording for background and idle.
+The last column describes the companion's local history. Paint maintains its own [Work time](#show-paints-work-time).
 
 | What you're doing | Default Discord activity | Counts toward project time by default? |
 |---|---|---|
@@ -90,7 +92,20 @@ If preview shows `Drawing`, stop it with **Ctrl+C**. Run `.\csp-presence.exe -ti
 
 This option uses Windows PowerShell and Windows text recognition (OCR) on a narrow, verified title strip in memory. It never saves or uploads the image. OCR can misread a name. Keep name sharing off for sensitive projects. A docked title expires after 30 seconds away from Paint. By default, only native window titles supply public dimensions.
 
-**Source builds after v0.1.1** handle the small `*` Paint adds to an edited title on the tested setup. If the tray still says **Name unreadable**, Discord can show **Currently Drawing** and the session timer can run. Detach the tab to give the watcher a native title. Project time starts when the watcher can identify the drawing. It cannot assign earlier unnamed time to a project.
+Version 0.5 handles the small `*` Paint adds to an edited title on the tested setup. If the tray still says **Name unreadable**, Discord can show **Currently Drawing** and the session timer can run. Detach the tab to give the watcher a native title for local tracking. Earlier unnamed time cannot be assigned to a project.
+
+## Show Paint's Work time
+
+For a drawing with 28 hours and 12 minutes in [Paint's Information palette](https://help.clip-studio.com/en-us/manual_en/210_file/Information_Palette.htm), Discord can show **3500 × 4500 px · Work time: 28h 12m** above the live session timer. Paint controls when its clock advances, pauses or resets. CSP Presence reads the displayed value without opening your drawing file or changing your history.
+
+1. In [your settings](#save-your-settings), set `title_ocr = true` under `[general]`. To share the time on Discord, also set `show_project_time = true` under `[discord]`. Save and restart CSP Presence. You can leave name sharing off.
+2. Open a docked drawing. In Paint, choose **Window → Information**. Dock the palette in the main window and make sure the English **Work time** label and the full value are visible.
+3. Click the CSP Presence tray icon and choose **Set up Paint Work time…**. Click **OK**, switch to Paint, point at the **W** in **Work time** and press **Ctrl+Shift+F8** within 60 seconds. Use the shortcut only on that label.
+4. Compare the detected value with Paint. Click **OK** if they match. Otherwise cancel and try again. Leave the row visible while drawing. Reopen the tray to check the result. Discord may take another 15 seconds to update.
+
+The shortcut is active only during setup. It selects a narrow line at the pointer. Windows recognizes the text locally in memory. Only the location, window size and label checks are saved in `%LOCALAPPDATA%\CSPPresence\work-time.json`. No pixels or Work time values are saved there. The location applies to this Windows user across launches.
+
+If the palette is hidden, moved, covered or unreadable, the configured watcher leaves Work time off Discord. Restore the layout or repeat setup after resizing Paint or changing themes. **Forget Work time row…** removes the saved location. With time sharing on and no row configured, Discord labels locally recorded project time **Tracked**. To hide both kinds of time, set `show_project_time = false` and restart. The session stopwatch stays separate.
 
 ## Run in the system tray
 
@@ -98,15 +113,16 @@ This option uses Windows PowerShell and Windows text recognition (OCR) on a narr
 .\csp-presence.exe -tray
 ```
 
-Click the logo near the clock or look under **Show hidden icons**. Reopen the menu to refresh it. The current source build separates three readings without showing document names.
+Click the logo near the clock or look under **Show hidden icons**. Reopen the menu to refresh the readings. The menu keeps document names private.
 
 | Tray row | What it measures |
 |---|---|
 | **This session** | The current uninterrupted drawing period. If focus moves away, **Last session** retains that period while the same canvas stays identified. Returning starts a fresh session. |
-| **Project total** | All tracked time for the recognized drawing, including this session and earlier days. Hiding Discord activity leaves local tracking running. |
+| **Paint Work time** | The latest confirmed reading of the selected Information row. Opening the tray may move focus away from the drawing. |
+| **Tracked here** | Local time for the recognized drawing, including this session and earlier days. Hiding Discord activity leaves local tracking running. |
 | **Today** | Tracked time for all projects since local midnight. The counts below it cover the same day. |
 
-The v0.1.1 download shows today's summary only. An unreadable name or an excluded default name still allows a session timer. The tray explains why no project total is available.
+An unreadable name or an excluded default name still allows a session timer and a confirmed Paint Work time. The tray explains why local project time is unavailable.
 
 | Menu item | What it does |
 |---|---|
@@ -175,7 +191,7 @@ Choose a command for one run, or change the corresponding setting for future lau
 | Show Discord activity without saving history | `.\csp-presence.exe -tracking=false` | `[tracking]` → `enabled = false` |
 | Use a public label such as **Drawing: Sketchbook** | `.\csp-presence.exe -project "Sketchbook"` | Command line only |
 | Share the recognized canvas name | `.\csp-presence.exe -show-document-name` | `[discord]` → `show_document_name = true` |
-| Share cumulative time while drawing | `.\csp-presence.exe -show-project-time` | `[discord]` → `show_project_time = true` |
+| Share [Paint Work time](#show-paints-work-time) or, before setup, locally tracked time | `.\csp-presence.exe -show-project-time` | `[discord]` → `show_project_time = true` |
 | Use pseudonyms in new history | `.\csp-presence.exe -private-history` | `[tracking]` → `private_history = true` |
 
 A public label can appear even when the canvas is unconfirmed. It overrides detected names on Discord and leaves local project totals unchanged. To hide dimensions, set `show_canvas_dimensions = false` under `[discord]`.
@@ -188,7 +204,7 @@ Private history starts separate totals and leaves earlier records intact. Keep `
 
 ### Share drawing details while keeping local pseudonyms
 
-**Source builds after v0.1.1 only.** These settings can show **Drawing: Study** and **3500 × 4500 px · Total: 1h 23m** above the current session timer. Anyone who can see your activity may see the name of each recognized drawing. Edit the matching sections in your settings file and restart the watcher.
+These settings can show **Drawing: Study** and **3500 × 4500 px · Work time: 1h 23m** after [Work time setup](#show-paints-work-time). Anyone who can see your activity may see the name of each recognized drawing. Edit the matching sections in your settings file and restart the watcher.
 
 ```toml
 [general]
@@ -208,7 +224,7 @@ private_history = true
 
 - Paint supplies a display name, usually without the file extension. Turn off `show_document_name` to stop sharing it. The background card can include the name. Dimensions and totals appear only while drawing.
 - For docked tabs, two complete title readings must agree on the size. Conflicting readings hide it. OCR can repeat the same mistake. Detach the tab for a native caption if fields are missing or incorrect.
-- The total includes eligible time CSP Presence has recorded for that project, including previous sessions. A new tracked drawing shows `Total: <1m` from its first card. The app cannot recover hours spent before tracking began. An unreadable name or excluded project has no total.
+- Without a configured row, `Tracked: <1m` means the companion has recorded less than a minute for that project. Paint's hours never get added to the SQLite total.
 - Before using v0.1.1 again, remove `allow_name_with_private_history` and `show_docked_dimensions`. Older versions reject unknown settings.
 
 ## Drawing history
@@ -242,7 +258,7 @@ Mappings match exact names ignoring case. IDs accept 1–64 letters A–Z, digit
 
 Exit CSP Presence first and back up the closed database before editing. These commands work offline. The list shows saved names, so use `-history list -private-history` to hide them when sharing your screen.
 
-In the current source build, **Duration** is the length of one session. **Project total** sums all closed sessions for that project ID across dates. It repeats on each row for that project.
+**Duration** is the length of one session. **Project total** sums all closed sessions for that project ID across dates. It repeats on each row for that project.
 
 ```powershell
 .\csp-presence.exe -history list
@@ -282,7 +298,8 @@ The console state `Unconfirmed` refers to canvas detection. The app still sends 
 |---|---|
 | No activity appears | Open Discord desktop and Paint itself. Check activity sharing, **Hide Discord activity** and **Pause watcher**. Run `.\csp-presence.exe -check-config` to catch settings errors. |
 | Only **In Clip Studio Paint** appears | [Try docked tab detection](#detect-docked-tabs). Keep Paint in front with its title bar visible. A covered or unreadable title can leave the status generic. |
-| Dimensions appear but the name and total are missing | Check [name and total sharing](#share-drawing-details-while-keeping-local-pseudonyms). If the tray says **Name unreadable**, the reader couldn't confirm the name. A floating tab usually provides a native title. |
+| Discord shows **Tracked** or no Work time | Check [Work time setup](#show-paints-work-time), keep Information visible and focus a docked drawing. A floating canvas cannot supply this row. |
+| Dimensions appear but the name is missing | Check [name sharing](#share-drawing-details-while-keeping-local-pseudonyms). If the tray says **Name unreadable**, the reader couldn't confirm the name. A floating tab usually provides a native title. |
 | A second launch immediately closes | The first copy is still running. Check the hidden tray icons or minimized console. Quit that copy before changing launch options. |
 | The app asks for an application ID | Use a configured package, [set an ID](#build-from-source) or run `.\csp-presence.exe -discord=false` for local tracking. |
 | The timer runs but today's total is zero | Check that tracking is enabled and the drawing has a distinctive name. Reopen the tray menu to refresh. |

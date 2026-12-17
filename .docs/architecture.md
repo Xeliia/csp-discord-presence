@@ -91,7 +91,7 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
 | `internal/app` | Main tick loop, dormant vs active polling intervals, sleep/hibernate gap guard | No |
 | `internal/tray` | Notification icon, menu labels and actions, console detachment | Native events on Windows |
 | `internal/monitor` | Process detection, foreground/main window inspection, pure `EvaluateState()` | Process/Window: Yes (`_windows.go`); State: No |
-| `internal/document` | Canvas selection, native title parser, optional local title-strip OCR. No artwork files are read. | OCR on Windows |
+| `internal/document` | Canvas selection, native title parser, optional title recognition and a separately calibrated [Work time row](phase-6a-tray.md#v05-paint-work-time). No artwork files are read. | OCR on Windows |
 | `internal/activity` | `GetLastInputInfo` wrapper returning elapsed time since last user input | Yes (`_windows.go`) |
 | `internal/tracker` | Active session lifecycle, monotonic tick accumulation, periodic checkpoints, crash recovery | No |
 | `internal/storage` | Pure-Go SQLite (`modernc.org/sqlite`) in WAL mode, migrations, CRUD | No |

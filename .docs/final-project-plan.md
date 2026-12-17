@@ -72,7 +72,7 @@ Discord IPC updates are **diffed and rate-limited** (Discord enforces roughly on
 
 - **`Drawing`** (Active canvas, foreground, not idle)
   - **Details:** `Drawing: <document name>` (or `Currently Drawing` if `show_document_name = false`)
-  - **State:** `<width> × <height> px` (if reliably known) · optionally `Total: <Xh Ym>` if `show_project_time = true`
+  - **State:** `<width> × <height> px` when known. With `show_project_time = true`, show `Work time: <Xh Ym>` from [Paint's selected row](phase-6a-tray.md#v05-paint-work-time). Omit unavailable readings. Without row setup, label the local total `Tracked: <Xh Ym>`.
   - **Large Image:** Static CSP logo asset
   - **Timestamp:** Current active session start (represents *this session*, never lifetime total)
 
