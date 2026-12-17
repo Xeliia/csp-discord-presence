@@ -56,7 +56,10 @@ try {
     } finally {
         $stream.Dispose()
     }
-    Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+    $digest = Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+    $digest.Hash.ToLowerInvariant() + '  ' + [IO.Path]::GetFileName($zip) |
+        Set-Content -LiteralPath ($zip + '.sha256') -Encoding ascii
+    $digest
 } finally {
     Pop-Location
     $env:GOARCH = $oldArch
