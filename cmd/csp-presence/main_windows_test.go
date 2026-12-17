@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,8 +14,9 @@ import (
 func TestPreviewSkipsLocalHistory(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv("LOCALAPPDATA", base)
-	opts := options{tracking: true, preview: true, idleThreshold: time.Minute}
-	if err := run(slog.New(slog.DiscardHandler), "", time.Millisecond, opts); err != nil {
+	opts := options{preview: true, idleThreshold: time.Minute, duration: time.Millisecond}
+	opts.Tracking.Enabled = true
+	if err := run(slog.New(slog.DiscardHandler), opts); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(base, "CSPPresence", "history.db")
@@ -43,8 +45,11 @@ func TestDuplicateLaunch(t *testing.T) {
 	if err != nil && err != windows.ERROR_ALREADY_EXISTS {
 		t.Fatal(err)
 	}
-	// An invalid ID would fail immediately if the singleton check let us in.
-	if err := run(slog.New(slog.DiscardHandler), "", 0, options{}); err != nil {
+	var logs bytes.Buffer
+	if err := run(slog.New(slog.NewTextHandler(&logs, nil)), options{duration: time.Second}); err != nil {
 		t.Fatalf("duplicate launch: %v", err)
+	}
+	if !bytes.Contains(logs.Bytes(), []byte("already running")) {
+		t.Fatal(logs.String())
 	}
 }

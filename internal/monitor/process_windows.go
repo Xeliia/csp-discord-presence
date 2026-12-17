@@ -3,6 +3,8 @@ package monitor
 import (
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -10,6 +12,10 @@ import (
 
 // CSPProcesses returns Paint and hub processes in the caller's Windows session.
 func CSPProcesses() (map[uint32]string, error) {
+	return processesMatching(func(name string) bool { return ProcessRole(name) != "" })
+}
+
+func processesMatching(matchesName func(string) bool) (map[uint32]string, error) {
 	var session uint32
 	if err := windows.ProcessIdToSessionId(uint32(os.Getpid()), &session); err != nil {
 		return nil, fmt.Errorf("current session: %w", err)
@@ -26,7 +32,7 @@ func CSPProcesses() (map[uint32]string, error) {
 	err = windows.Process32First(snap, &entry)
 	for err == nil {
 		name := windows.UTF16ToString(entry.ExeFile[:])
-		if ProcessRole(name) != "" {
+		if matchesName(name) {
 			var sid uint32
 			e := windows.ProcessIdToSessionId(entry.ProcessID, &sid)
 			// A process can exit between the snapshot and the session check.
@@ -46,15 +52,12 @@ func CSPProcesses() (map[uint32]string, error) {
 
 // PaintWindows keeps Paint windows available for identity checks after a focus
 // change. It never reads the caption of the foreground app outside Paint.
-func PaintWindows() (Snapshot, error) {
-	processes, err := CSPProcesses()
+func PaintWindows(names []string) (Snapshot, error) {
+	processes, err := processesMatching(func(name string) bool {
+		return slices.ContainsFunc(names, func(configured string) bool { return strings.EqualFold(name, configured) })
+	})
 	if err != nil {
 		return Snapshot{}, err
-	}
-	for pid, name := range processes {
-		if ProcessRole(name) != "paint" {
-			delete(processes, pid)
-		}
 	}
 	if len(processes) == 0 {
 		return Snapshot{}, nil
