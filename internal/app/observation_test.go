@@ -1,0 +1,69 @@
+package app
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+)
+
+func TestSamplerStateTransitions(t *testing.T) {
+	const mainClass = "742DEA58-ED6B-4402-BC11-20DFC6D08040"
+	const title = "CLIP STUDIO PAINT"
+	const canvas = "Probe* (2160 x 3840px 600dpi 34.7%) - CLIP STUDIO PAINT PRO"
+	const empty = "CLIP STUDIO PAINT PRO"
+	w := monitor.Window{PID: 9, HWND: 42, ClassName: mainClass, Title: title, Foreground: true}
+	snapshot := monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}}
+	ocr := ""
+	var idle time.Duration
+	var idleErr error
+	readerCalls, idleCalls := 0, 0
+	s := Sampler{
+		Windows:   func() (monitor.Snapshot, error) { return snapshot, nil },
+		Idle:      func() (time.Duration, error) { idleCalls++; return idle, idleErr },
+		Documents: document.Resolver{Detector: document.WindowDetector{ReadTitle: func(monitor.Window) string { readerCalls++; return ocr }}},
+	}
+	check := func(want monitor.ActivityState) {
+		t.Helper()
+		got, err := s.Observe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state := monitor.EvaluateState(got.Observation, DefaultIdleThreshold); state != want {
+			t.Errorf("state %q, want %q, sample %+v", state, want, got)
+		}
+	}
+	check(monitor.StateUnknown)
+	ocr = empty + "\n" + empty + "\n" + empty
+	check(monitor.StateCSPWorkspace)
+	if idleCalls != 0 {
+		t.Fatal("sampled idle without an active canvas")
+	}
+	ocr = canvas + "\n" + canvas
+	check(monitor.StateDrawing)
+	idle = DefaultIdleThreshold
+	check(monitor.StateIdle)
+	snapshot.Focus = monitor.FocusOther
+	snapshot.Windows[0].Foreground = false
+	check(monitor.StateBackground)
+	check(monitor.StateBackground)
+	if readerCalls != 4 || idleCalls != 2 {
+		t.Fatal("sampled OCR or idle in background")
+	}
+	snapshot.Focus = monitor.FocusPaint
+	snapshot.Windows[0].Foreground = true
+	idle = 0
+	check(monitor.StateDrawing)
+	idleErr = errors.New("idle signal unavailable")
+	check(monitor.StateUnknown)
+	idleErr = nil
+	ocr = ""
+	check(monitor.StateUnknown)
+	snapshot.Focus = monitor.FocusOther
+	snapshot.Windows[0].Foreground = false
+	check(monitor.StateUnknown)
+	snapshot = monitor.Snapshot{}
+	check(monitor.StateCSPClosed)
+}

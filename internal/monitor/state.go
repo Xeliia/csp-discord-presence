@@ -6,6 +6,8 @@ import "time"
 type ActivityState string
 
 const (
+	// StateUnknown is an inconclusive sample, not an empty workspace.
+	StateUnknown      ActivityState = ""
 	StateCSPClosed    ActivityState = "CSPClosed"
 	StateCSPWorkspace ActivityState = "CSPWorkspace"
 	StateDrawing      ActivityState = "Drawing"
@@ -17,6 +19,7 @@ const (
 type Observation struct {
 	CSPRunning        bool
 	CSPForeground     bool
+	Inconclusive      bool
 	HasActiveDocument bool
 	IdleDuration      time.Duration
 }
@@ -26,6 +29,9 @@ type Observation struct {
 func EvaluateState(obs Observation, idleThreshold time.Duration) ActivityState {
 	if !obs.CSPRunning {
 		return StateCSPClosed
+	}
+	if obs.Inconclusive {
+		return StateUnknown
 	}
 	if !obs.HasActiveDocument {
 		return StateCSPWorkspace

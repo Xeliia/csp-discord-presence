@@ -14,9 +14,15 @@ func TestEvaluateState(t *testing.T) {
 		want ActivityState
 	}{
 		{
+			name: "unreadable canvas is not a confirmed workspace",
+			obs:  Observation{CSPRunning: true, Inconclusive: true},
+			want: StateUnknown,
+		},
+		{
 			name: "csp closed takes precedence over everything",
 			obs: Observation{
 				CSPRunning:        false,
+				Inconclusive:      true,
 				CSPForeground:     true,
 				HasActiveDocument: true,
 				IdleDuration:      0,
