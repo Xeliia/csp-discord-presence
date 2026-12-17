@@ -10,6 +10,14 @@ A reconnect in v0.1 could use a different Discord account. The new watcher match
 
 Verification on Windows x64 covered the GUI subsystem in the packaged executable, default tray registration, timed exit, the console override and preview in an isolated profile. The full Go suite and vet passed. Ten repeated simulated multi-account tests covered reordered connections, account renames and an unavailable target. A live handshake matched the requested username without setting activity. Visibility from another account remains unverified. The original desktop checks below still apply.
 
+## Connection follow-up after v0.1.1
+
+Some local Discord connections accepted a pipe but failed to return READY before timeout. In automatic mode v0.1.1 could retry the same stalled connection indefinitely. This can prevent a connection. It does not explain a blank profile after a successful activity acknowledgement.
+
+The source build now gives the first available connection 250 ms to respond before starting another handshake. A failed or mismatched reply advances the search immediately. Only the first matching account gets the activity. The watcher retains that account across reconnects and closes late replies without sending an activity or clear. Nothing changes in the published v0.1.1 ZIP.
+
+On Windows x64, six repetitions of the stalled and multi-account pipe tests passed. The full Go suite, vet and synthetic title recognition at 24 and 36 pixels passed. A local `-check-discord` completed in 387 ms without sending an activity. This checks the connection only. Verification of a live profile from a second account remains open.
+
 ## Original v0.1 behavior
 
 Run `.\csp-presence.exe -tray` from the extracted ZIP or add `tray = true` under the existing `[general]` heading in the settings file. A second launch leaves the existing watcher alone. Exit that watcher before changing modes. No sign-in setting is changed by enabling the tray.

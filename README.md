@@ -220,7 +220,9 @@ Replace the example numbers with IDs from the **Session** column. Review the dat
 
 **Discord connected** means the desktop client acknowledged a request. Only Discord controls who can see it. Check **User Settings → Activity Sharing → Share my activity**, the audience for your server and, if listed, the game's visibility in **Registered Games**. See [Discord's activity sharing guide](https://support.discord.com/hc/en-us/articles/7931156448919-Activity-Sharing-on-Discord-FAQ).
 
-If you use multiple Discord accounts, set `username = "your_username"` under `[discord]` in [your settings](#save-your-settings). Use the unique username, not the display name. The value stays in your local settings in plain text. Restart CSP Presence. With a blank username, it selects the first available account. Each run stays on the same account across reconnects and waits if that account goes offline.
+Check the **live profile** while Paint is open. The **Recent Activity** list shows history. A [gray status indicator](https://support.discord.com/hc/en-us/articles/211374998-What-do-those-colored-dots-next-to-my-avatar-mean) can mean Offline or Invisible. If you want others to see your activity, try Online.
+
+If you use multiple Discord accounts, CSP Presence chooses one desktop connection and stays with that account until you exit. Switching accounts in Discord may leave the watcher connected to the previous account. To choose one, set `username = "your_username"` under `[discord]` in [your settings](#save-your-settings) and restart CSP Presence. Use the unique username instead of the display name. The value stays in your local settings in plain text.
 
 To check one username without changing anyone's activity, replace `your_username` and run this command. It works even while the tray app is running. It verifies the local connection only.
 
