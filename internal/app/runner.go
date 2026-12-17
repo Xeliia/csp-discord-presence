@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
+	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
@@ -54,6 +55,7 @@ type Runner struct {
 	sessionElapsed time.Duration
 	projectTotal   time.Duration
 	projectTracked bool
+	workTime       document.WorkTime
 	historyRetryAt time.Time
 	historyBackoff time.Duration
 }
@@ -103,6 +105,14 @@ func (r *Runner) evaluate(now time.Time, s Sample) bool {
 	}
 	state := monitor.EvaluateState(s.Observation, threshold)
 	key := canvasKey{s.Canvas.PID, s.Canvas.HWND, s.Canvas.Name}
+	if r.Preview && s.Canvas.WorkTime.Enabled && (s.Canvas.WorkTime != r.workTime || key != r.canvas) {
+		r.Log.Info("Paint Work time", "confirmed", s.Canvas.WorkTime.Known, "value", s.Canvas.WorkTime.String())
+	}
+	// Opening the tray moves focus. Retain only the last local reading on
+	// that same canvas. Discord always receives the fresh sample below.
+	if state != monitor.StateBackground || key != r.canvas {
+		r.workTime = s.Canvas.WorkTime
+	}
 	if key != r.canvas || state == monitor.StateUnknown || state == monitor.StateCSPClosed || state == monitor.StateCSPWorkspace || state == monitor.StateMainMenu {
 		r.sessionElapsed, r.projectTotal, r.projectTracked = 0, 0, false
 		if r.Tracker != nil {

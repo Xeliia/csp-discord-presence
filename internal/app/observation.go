@@ -19,6 +19,7 @@ type Sampler struct {
 	Windows   func() (monitor.Snapshot, error)
 	Idle      func() (time.Duration, error)
 	Documents document.Resolver
+	WorkTime  func(monitor.Window) document.WorkTime
 }
 
 func (s *Sampler) Observe() (Sample, error) {
@@ -39,6 +40,14 @@ func (s *Sampler) Observe() (Sample, error) {
 		obs.IdleDuration, err = s.Idle()
 		// Zero on failure must not be interpreted as fresh user input.
 		obs.Inconclusive = err != nil
+		if err == nil && s.WorkTime != nil {
+			for _, w := range snapshot.Windows {
+				if w.Foreground && w.HWND == canvas.HWND && w.PID == canvas.PID {
+					canvas.WorkTime = s.WorkTime(w)
+					break
+				}
+			}
+		}
 	}
 	return Sample{Observation: obs, Canvas: canvas, Pending: s.Documents.Pending()}, nil
 }

@@ -4,6 +4,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 )
@@ -20,6 +21,7 @@ type Status struct {
 	DrawingElapsed                time.Duration
 	ProjectTotal                  time.Duration
 	ProjectTracked                bool
+	WorkTime                      document.WorkTime
 	CanvasOnly                    bool
 }
 
@@ -71,6 +73,7 @@ func (r *Runner) report() {
 	s.CanvasOnly = r.state == monitor.StateDrawing && r.canvas.name == ""
 	s.DrawingElapsed = r.sessionElapsed
 	s.ProjectTotal, s.ProjectTracked = r.projectTotal, r.projectTracked
+	s.WorkTime = r.workTime
 	s.Connected = r.current != nil
 	s.ClearFailed = r.clearFailed
 	s.TrackingUnavailable = s.Tracking && r.Tracker == nil

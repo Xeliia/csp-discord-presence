@@ -32,10 +32,18 @@ func TestSamplerStateTransitions(t *testing.T) {
 	var idle time.Duration
 	var idleErr error
 	readerCalls, idleCalls := 0, 0
+	workCalls := 0
 	s := Sampler{
 		Windows:   func() (monitor.Snapshot, error) { return snapshot, nil },
 		Idle:      func() (time.Duration, error) { idleCalls++; return idle, idleErr },
 		Documents: document.Resolver{Detector: document.WindowDetector{ReadTitle: func(monitor.Window) string { readerCalls++; return ocr }}},
+		WorkTime: func(window monitor.Window) document.WorkTime {
+			if window != w {
+				t.Fatal("unexpected work time window")
+			}
+			workCalls++
+			return document.WorkTime{Enabled: true, Known: true, Minutes: workCalls}
+		},
 	}
 	check := func(want monitor.ActivityState) {
 		t.Helper()
@@ -62,7 +70,7 @@ func TestSamplerStateTransitions(t *testing.T) {
 	snapshot.Windows[0].Foreground = false
 	check(monitor.StateBackground)
 	check(monitor.StateBackground)
-	if readerCalls != 5 || idleCalls != 2 {
+	if readerCalls != 5 || idleCalls != 2 || workCalls != 2 {
 		t.Fatal("sampled OCR or idle in background")
 	}
 	snapshot.Focus = monitor.FocusPaint
@@ -79,4 +87,7 @@ func TestSamplerStateTransitions(t *testing.T) {
 	check(monitor.StateUnknown)
 	snapshot = monitor.Snapshot{}
 	check(monitor.StateCSPClosed)
+	if workCalls != 3 {
+		t.Fatal("work time read outside a confirmed foreground canvas", workCalls)
+	}
 }

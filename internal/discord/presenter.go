@@ -44,8 +44,8 @@ func (p *Presenter) Sent(now time.Time, a Activity) {
 	p.nextUpdate = now.Add(UpdateInterval)
 }
 
-// A nil total means no project is tracked. An identified new project has
-// zero recorded time and can show "<1m" on its first activity.
+// A nil total means no local project is tracked. Paint's Work time has
+// its own source and does not depend on local tracking.
 func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, started time.Time, total *time.Duration) Activity {
 	label := p.Project
 	if label == "" && p.ShowName {
@@ -79,11 +79,20 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 		if w, h := doc.Dimensions(p.ShowDockedDimensions); !p.HideDimensions && w > 0 && h > 0 {
 			a.State = fmt.Sprintf("%d × %d px", w, h)
 		}
-		if p.ShowProjectTime && total != nil {
-			if a.State != "" {
-				a.State += " · "
+		if p.ShowProjectTime {
+			var label string
+			switch {
+			case doc.WorkTime.Known:
+				label = "Work time: " + doc.WorkTime.String()
+			case !doc.WorkTime.Enabled && total != nil:
+				label = "Tracked: " + formatTime(*total)
 			}
-			a.State += "Total: " + formatTime(*total)
+			if label != "" {
+				if a.State != "" {
+					a.State += " · "
+				}
+				a.State += label
+			}
 		}
 		if !started.IsZero() {
 			a.Start = started.Unix()

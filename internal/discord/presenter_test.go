@@ -60,20 +60,20 @@ func TestShowProjectTime(t *testing.T) {
 	doc := document.Result{Name: "Private", Source: "caption", Width: 32, Height: 16}
 	start := time.Unix(1700000000, 0)
 	got := p.Activity(monitor.StateDrawing, doc, start, new(83*time.Minute))
-	if got != (Activity{Details: "Currently Drawing", State: "32 × 16 px · Total: 1h 23m", Start: start.Unix()}) {
+	if got != (Activity{Details: "Currently Drawing", State: "32 × 16 px · Tracked: 1h 23m", Start: start.Unix()}) {
 		t.Fatal(got)
 	}
 	doc.Source = "ocr"
 	if got := p.Activity(monitor.StateDrawing, doc, start, nil); got.State != "" {
 		t.Fatal("untracked total", got)
 	}
-	for elapsed, want := range map[time.Duration]string{0: "Total: <1m", time.Second: "Total: <1m", 5 * time.Minute: "Total: 5m"} {
+	for elapsed, want := range map[time.Duration]string{0: "Tracked: <1m", time.Second: "Tracked: <1m", 5 * time.Minute: "Tracked: 5m"} {
 		if got := p.Activity(monitor.StateDrawing, doc, start, &elapsed); got.State != want {
 			t.Fatal(got)
 		}
 	}
 	for _, state := range []monitor.ActivityState{monitor.StateBackground, monitor.StateIdle, monitor.StateCSPWorkspace, monitor.StateUnknown, monitor.StateCSPClosed} {
-		if got := p.Activity(state, doc, start, new(time.Hour)); strings.Contains(got.State, "Total") {
+		if got := p.Activity(state, doc, start, new(time.Hour)); strings.Contains(got.State, "Tracked") {
 			t.Fatal(got)
 		}
 	}
@@ -91,6 +91,32 @@ func TestConfiguredImages(t *testing.T) {
 	p.Workspace = ""
 	if got := p.Activity(monitor.StateCSPWorkspace, doc, time.Time{}, nil); got.Image != "logo" {
 		t.Fatal(got)
+	}
+}
+
+func TestPaintTimeSharing(t *testing.T) {
+	doc := document.Result{WorkTime: document.WorkTime{Enabled: true, Known: true, Minutes: 28*60 + 11}}
+	start := time.Unix(1700000000, 0)
+	p := Presenter{ShowProjectTime: true}
+	for _, local := range []*time.Duration{nil, new(time.Second), new(42 * time.Hour)} {
+		a := p.Activity(monitor.StateDrawing, doc, start, local)
+		if a.State != "Work time: 28h 11m" || a.Start != start.Unix() {
+			t.Fatal(a)
+		}
+	}
+	for _, state := range []monitor.ActivityState{monitor.StateIdle, monitor.StateBackground, monitor.StateCSPClosed, monitor.StateMainMenu} {
+		if got := p.Activity(state, doc, start, nil); strings.Contains(got.State, "28h") {
+			t.Fatal(got)
+		}
+	}
+	p.ShowProjectTime = false
+	if got := p.Activity(monitor.StateDrawing, doc, start, nil); got.State != "" {
+		t.Fatal("sharing disabled", got)
+	}
+	p.ShowProjectTime = true
+	doc.WorkTime.Known = false
+	if got := p.Activity(monitor.StateDrawing, doc, start, new(time.Minute)); got.State != "" {
+		t.Fatal("fell back to local time", got)
 	}
 }
 

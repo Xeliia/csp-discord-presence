@@ -48,7 +48,7 @@ func TestProjectTotalAcrossDaysAndRestart(t *testing.T) {
 		if err != nil || today.Duration != 70*time.Second || today.Sessions != 1 {
 			t.Fatal("today", today, err)
 		}
-		if len(p.updates) == 0 || p.updates[0].State != []string{"Total: <1m", "Total: 1m"}[day] || p.updates[0].Start != start.Unix() {
+		if len(p.updates) == 0 || p.updates[0].State != []string{"Tracked: <1m", "Tracked: 1m"}[day] || p.updates[0].Start != start.Unix() {
 			t.Fatal("first public card", day, p.updates)
 		}
 		s.Observation.CSPForeground = false
@@ -121,14 +121,39 @@ func TestPublicDrawingWithPrivateHistory(t *testing.T) {
 	if got := r.Controls.Snapshot(); !got.ProjectTracked || got.DrawingElapsed != 2*time.Second || got.ProjectTotal != 30*time.Minute+2*time.Second {
 		t.Fatal("tray after save", got)
 	}
-	want := discord.Activity{Details: "Drawing: " + name, State: "3500 × 4500 px · Total: 30m", Start: start.Unix() + 2}
+	want := discord.Activity{Details: "Drawing: " + name, State: "3500 × 4500 px · Tracked: 30m", Start: start.Unix() + 2}
 	if len(p.updates) != 1 || p.updates[0] != want {
 		t.Fatal(p.updates)
 	}
 	r.Presenter.HideDimensions = true
 	s, err := sampler.Observe()
-	if err != nil || r.Presenter.Activity(monitor.StateDrawing, s.Canvas.Result, start, new(30*time.Minute)).State != "Total: 30m" {
+	if err != nil || r.Presenter.Activity(monitor.StateDrawing, s.Canvas.Result, start, new(30*time.Minute)).State != "Tracked: 30m" {
 		t.Fatal("global dimension opt-out must override docked dimensions")
+	}
+	// Selecting the Information row replaces only the public time. A minute
+	// change and a lost label must preserve the same private drawing session.
+	r.Presenter.HideDimensions = false
+	value := document.WorkTime{Enabled: true, Known: true, Minutes: 28*60 + 10}
+	sampler.WorkTime = func(monitor.Window) document.WorkTime { return value }
+	for i, line := range []string{"3500 × 4500 px · Work time: 28h 10m", "3500 × 4500 px · Work time: 28h 11m", "3500 × 4500 px"} {
+		if i == 1 {
+			value.Minutes++
+		}
+		if i == 2 {
+			value.Known = false
+		}
+		for sec := 6 + i*16; sec <= 20+i*16; sec += 2 {
+			pollAt(&r, start.Add(time.Duration(sec)*time.Second))
+		}
+		want.State = line
+		if len(p.updates) != i+2 || p.updates[i+1] != want {
+			t.Fatal("unexpected card", p.updates)
+		}
+		got := r.Controls.Snapshot()
+		elapsed := time.Duration(18+16*i) * time.Second
+		if got.WorkTime != value || got.DrawingElapsed != elapsed || got.ProjectTotal != 30*time.Minute+elapsed {
+			t.Fatal("incorrect timing", got)
+		}
 	}
 	r.stopTracking()
 	r.clear()
@@ -138,7 +163,7 @@ func TestPublicDrawingWithPrivateHistory(t *testing.T) {
 	}
 	defer db.Close()
 	var count int
-	err = db.QueryRow("SELECT COUNT(*) FROM projects WHERE document_key LIKE 'private:%' AND document_name LIKE 'Private %' AND canvas_width IS NULL AND canvas_height IS NULL AND total_active_seconds=1802").Scan(&count)
+	err = db.QueryRow("SELECT COUNT(*) FROM projects WHERE document_key LIKE 'private:%' AND document_name LIKE 'Private %' AND canvas_width IS NULL AND canvas_height IS NULL AND total_active_seconds=1850").Scan(&count)
 	if err != nil || count != 1 {
 		t.Fatal("project history must remain pseudonymous", count, err)
 	}
@@ -335,7 +360,7 @@ func TestHistoryWithoutDiscord(t *testing.T) {
 		Tracker:   &tracker.Tracker{History: reopened},
 		Presenter: discord.Presenter{ShowProjectTime: true},
 		Publish: func(got discord.Activity) (Presence, error) {
-			if got.State != "Total: <1m" || got.Start != 2000 || got.Details != "Currently Drawing" {
+			if got.State != "Tracked: <1m" || got.Start != 2000 || got.Details != "Currently Drawing" {
 				t.Fatal(got)
 			}
 			return new(fakePresence), nil
