@@ -1,7 +1,8 @@
 # Measure a dormant watcher without reading Paint, Discord or user history.
 param(
     [string]$Executable = (Join-Path $PSScriptRoot '..\dist\csp-presence.exe'),
-    [ValidateRange(5, 1800)][int]$Samples = 10
+    [ValidateRange(5, 1800)][int]$Samples = 10,
+    [switch]$Tray
 )
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
@@ -15,6 +16,7 @@ try {
     '[process]', 'executable_names = ["Phase5AbsentPaintTest.exe"]', '[discord]', 'enabled = false' |
         Set-Content -LiteralPath $config -Encoding ascii
     $argsList = '-duration ' + ($Samples * 2 + 5) + 's -config "' + $config + '"'
+    if ($Tray) { $argsList += ' -tray' }
     $watcher = Start-Process -FilePath $exe -ArgumentList $argsList -WindowStyle Hidden -PassThru -RedirectStandardOutput $log
     Start-Sleep -Seconds 2
     $watcher.Refresh()
@@ -33,8 +35,12 @@ try {
     if ($watcher.ExitCode -ne 0 -or !(Select-String -Quiet -LiteralPath $log -SimpleMatch 'state=CSPClosed')) {
         throw 'Watcher did not complete a dormant run.'
     }
+    if ($Tray -and !(Select-String -Quiet -LiteralPath $log -SimpleMatch 'tray=true')) {
+        throw 'Tray registration was not confirmed.'
+    }
     [pscustomobject]@{
         Executable = $exe
+        Tray = $Tray.IsPresent
         ElapsedMs = $clock.ElapsedMilliseconds
         CpuMs = $cpu
         PercentOfOneCore = [math]::Round(100 * $cpu / $clock.ElapsedMilliseconds, 3)
