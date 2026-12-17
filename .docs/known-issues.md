@@ -6,7 +6,9 @@ See the [automated verification log](./quality-of-life.md), [verification matrix
 
 ## Start here
 
-- **No Discord status at all** — Start Discord desktop, check activity sharing and open Paint itself. Run `.\csp-presence.exe -check-config`. A successful check validates local settings and ID syntax. It cannot confirm the remote application's existence or visibility to other users.
+- **No Discord status at all** — Start Discord desktop, check activity sharing and open Paint itself. The current source build also detects the visible Clip Studio Start window on the tested setup. Run `.\csp-presence.exe -check-config`. A successful check validates local settings and ID syntax. It cannot confirm the remote application's existence or visibility to other users.
+- **Start is running but the menu card is missing** — Restore the launcher and bring it to the front. Only the tested main window class and captions qualify. A hidden process, minimized window or helper does not qualify. Other launcher versions may expose different metadata. v0.1.1 monitors Paint only.
+- **A name disappears after an edit** — Windows OCR dropped an entire synthetic filename ending in `)*`. The [edited-title fix](phase-6a-tray.md#clip-studio-start-and-edited-titles) recovered the name at the tested font size. Other fonts or scales may still fail. Detach the tab for a native caption.
 - **Status says “In Clip Studio Paint” but no timer** — The process was detected. The watcher needs a confirmed canvas before it can attribute time. Try the local check below.
 - **Wrong name or time** — Stop the watcher with Ctrl+C or **Exit CSP Presence**. Disable name sharing and run preview before resuming history. A public alias changes only Discord text.
 

@@ -35,7 +35,8 @@ One central **State Evaluator** consumes observations from isolated detectors (p
 
 | State | Condition | Discord Behavior | Time Tracking |
 |---|---|---|---|
-| `CSPClosed` | CSP paint process is not running | Clear Rich Presence | Finalize & save open session |
+| `MainMenu` | Start is visible without Paint or has focus | In Main Menu · Picking or creating a canvas | No drawing time |
+| `CSPClosed` | Paint is absent and no Start menu qualifies | Clear Rich Presence | Finalize & save open session |
 | `CSPWorkspace` | CSP is running, but no active canvas/document is detected | Show workspace/browsing status | Pause (no active document) |
 | `Drawing` | Active document detected, CSP is foreground, inactivity < idle threshold | Show active drawing status + session timer | **Accumulate active time** |
 | `Idle` | Active document detected, CSP is foreground, inactivity ≥ idle threshold | Show idle status + last active indicator | Pause accumulation |
@@ -43,7 +44,7 @@ One central **State Evaluator** consumes observations from isolated detectors (p
 
 ### State Precedence & Transition Rules
 
-1. `CSPClosed` always takes precedence when the CSP paint process is absent.
+1. `MainMenu` applies to the visible, restored Clip Studio Start main window when Paint is absent or Start has focus. Otherwise Paint's absence means `CSPClosed`.
 2. `CSPWorkspace` applies when CSP is running but no active document can be identified.
 3. `Background` applies when a document is open but CSP is not the foreground window. **Do not mark the user as AFK/Idle just because they switched to a reference window or browser.**
 4. `Drawing` applies when CSP is foreground and system inactivity is below `idle_threshold_minutes` (default: **5 minutes**).
@@ -58,6 +59,11 @@ Discord IPC updates are **diffed and rate-limited** (Discord enforces roughly on
 
 ### State-by-State Presence Layout
 
+- **`MainMenu`** (Clip Studio Start)
+  - **Details:** `In Main Menu`
+  - **State:** `Picking or creating a canvas`
+  - **Timestamp:** None
+
 - **`CSPWorkspace`** (CSP open, no canvas)
   - **Details:** `Browsing Clip Studio`
   - **State:** `No active canvas`
@@ -71,13 +77,13 @@ Discord IPC updates are **diffed and rate-limited** (Discord enforces roughly on
   - **Timestamp:** Current active session start (represents *this session*, never lifetime total)
 
 - **`Idle`** (Active canvas, foreground, inactive ≥ threshold)
-  - **Details:** `Drawing: <document name>` (subject to privacy setting)
-  - **State:** `Idle · Last active <relative time>` (or `Idle / AFK`)
+  - **Details:** `Canvas: <document name>` or `Canvas open`
+  - **State:** `Idle / AFK`
   - **Timestamp:** Cleared (do not keep ticking an active timer while AFK)
 
 - **`Background`** (Active canvas, another app foreground)
-  - **Details:** `In Clip Studio Paint`
-  - **State:** `Canvas open · <document name>` (subject to privacy setting)
+  - **Details:** `Canvas: <document name>` or `Canvas open`
+  - **State:** `In background`
   - **Timestamp:** Cleared or paused depending on whether background time is counted
 
 - **`CSPClosed`**
@@ -96,7 +102,7 @@ To resolve the tension between *"starts automatically when CSP opens"* and *"exi
 - **Default mode — Resident lightweight watcher (`exit_when_csp_closes = false`):**
   - Starts optionally with Windows login (Registry `HKCU\...\Run` or Task Scheduler).
   - While CSP is closed, stays dormant with a low-frequency process check (e.g., every 3–5 seconds), using minimal memory and near-zero CPU.
-  - Automatically activates full monitoring and Discord RPC when CSP launches, then flushes SQLite and clears Discord RPC when CSP exits.
+  - Detects Start and Paint independently. Flushes SQLite when Paint exits, then returns to the menu card if Start is visible or clears presence otherwise.
 - **Optional mode — One-shot / launcher mode (`exit_when_csp_closes = true`):**
   - Intended for users who run the tool via a custom CSP shortcut/wrapper and want the process to terminate completely after CSP closes.
 - **Single-instance guard:** Acquire a Windows named mutex (`Local\CSPPresenceSingleton`) on startup so duplicate instances exit cleanly instead of fighting over Discord IPC and SQLite.
@@ -353,7 +359,7 @@ Release these enhancements only after v1.0 is stable in daily use.
 - [ ] Close CSP normally and via crash; verify presence clears and totals flush.
 
 ### v1.0 Definition of Done
-1. All five states (`CSPClosed`, `CSPWorkspace`, `Drawing`, `Idle`, `Background`) transition accurately and update/clear Discord Rich Presence reliably.
+1. All six states (`MainMenu`, `CSPClosed`, `CSPWorkspace`, `Drawing`, `Idle`, `Background`) transition accurately and update/clear Discord Rich Presence reliably.
 2. Active document name displays cleanly when verifiable (with privacy toggle), and unverified fields (such as dimensions) are omitted rather than guessed.
 3. Active drawing time pauses during idle/background, ignores sleep gaps, survives crashes/restarts, and persists accurately in SQLite.
 4. Handles Discord and CSP restarts, missing config, and duplicate launch attempts without crashing.

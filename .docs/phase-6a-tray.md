@@ -36,6 +36,16 @@ The opt-in docked size check requires at least two complete numeric size, DPI, z
 
 On Windows x64 the synthetic 22, 24 and 36 pixel titles yielded the expected sizes. The smallest title lost the name. A separate integration test used an isolated SQLite file and simulated Discord client to verify a shared name, dimensions, prior project time and session start alongside pseudonymous storage. The live drawing and background states were reported working before this update. The combined fields remain unverified on a live profile. For manual verification, compare the focused card from another device against the Paint title and a known eligible project. Check that the total resumes across visits and the session timer restarts.
 
+## Clip Studio Start and edited titles
+
+On 2026-12-18 the current source build gained a **MainMenu** state. A top-level `CLIP STUDIO` window of class `5704E805-3428-4095-8D0D-77ED48B10F70` was visible alongside six helper windows in the same launcher process. The watcher checks the process, class, caption, visibility and minimized state. Launcher windows never enter the Paint document detector. No recent project tiles are scanned.
+
+A local five-second preview on Windows x64 reported `MainMenu` while Paint was closed. With Paint running, Start takes priority only in the foreground. MainMenu receives no drawing timestamp, name, dimensions or project total. Closing Paint finishes history even if Start is still visible. One-shot mode still exits after Paint closes. Simulated lifecycle tests cover both modes, including clearing the old project. The [presence layout](final-project-plan.md#state-by-state-presence-layout) keeps the canvas label on the first line during drawing, background and idle states.
+
+The earlier synthetic 22-pixel failure was reproducible by appending Paint's edit asterisk to a name ending in a parenthesized date. Windows OCR dropped the filename while reading the size. The reader now filters a single isolated, raised star shape before the size block from its in-memory copy. It leaves ambiguous shapes alone. Agreement across readings and foreground polls still applies. No changes are made to Paint or the document.
+
+All five synthetic OCR cases recovered the expected names and dimensions on this PC, including the same name with and without the edit marker. Go tests and vet passed. The user's actual edited title and final Discord card remain unverified. For a live check, start the watcher and open Start, then open a dated test canvas, make an edit and save. Compare the drawing label before and after saving. Check a reference app, return to Start, close Paint and finally minimize Start. Allow a Discord update interval between changes.
+
 ## Original v0.1 behavior
 
 Run `.\csp-presence.exe -tray` from the extracted ZIP or add `tray = true` under the existing `[general]` heading in the settings file. A second launch leaves the existing watcher alone. Exit that watcher before changing modes. No sign-in setting is changed by enabling the tray.

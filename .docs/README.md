@@ -37,6 +37,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - **Pre-Phase 6 follow-up** — Configured packages now include the publisher's Discord ID and a multi-size Windows executable icon. The watcher defers SQLite work and reduces process-scan allocations. See [known issues](./known-issues.md) before planning further work.
 - **Reliability and privacy** — [Automated checks](./quality-of-life.md) cover confirmed OCR changes, background expiry, SQLite retries, private history and previewed session moves and deletions.
 - **Phase 6A preview** — [Tray controls](./phase-6a-tray.md) are the default in v0.1.1. Use `-tray=false` for console diagnostics. Other Phase 6 work is still pending.
+- **Source follow-up** — [Clip Studio Start and edited titles](./phase-6a-tray.md#clip-studio-start-and-edited-titles) adds a main menu card, consistent background and idle labels, and a fix for docked names dropped after edits.
 
 ## Quick Commands (Windows / PowerShell)
 

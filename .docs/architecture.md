@@ -48,6 +48,11 @@ Implemented in [`internal/monitor/state.go`](../internal/monitor/state.go).
 ```mermaid
 stateDiagram-v2
     [*] --> CSPClosed
+    CSPClosed --> MainMenu : Start visible
+    MainMenu --> CSPClosed : Start hidden and Paint closed
+    MainMenu --> Drawing : Paint focused with canvas
+    MainMenu --> CSPWorkspace : Empty Paint workspace
+    Drawing --> MainMenu : Start foreground or Paint exits to Start
     CSPClosed --> CSPWorkspace : CSP starts (no canvas)
     CSPClosed --> Drawing : CSP starts with canvas focused
     CSPWorkspace --> Drawing : Canvas opened & CSP focused
@@ -67,13 +72,14 @@ stateDiagram-v2
 ```
 
 **Precedence order (strict):**
-1. `CSPClosed` — CSP process absent.
+0. `MainMenu` — Clip Studio Start has a visible, restored main window and either Paint is absent or Start has focus. No project or timer is published.
+1. `CSPClosed` — Paint is absent and no menu qualifies.
 2. `CSPWorkspace` — CSP running, empty workspace positively identified.
 3. `Background` — Document open, another window has focus (never treated as AFK).
 4. `Idle` — Document open, CSP has focus, inactivity ≥ `idle_threshold`.
 5. `Drawing` — Document open, CSP has focus, inactivity < `idle_threshold`.
 
-An inconclusive reading while Paint runs yields an empty `ActivityState` sentinel, logged as `Unconfirmed`. This suppresses the drawing timer and preserves generic presence without asserting any of the five states. [Phase 3](./phase-3-activity.md) describes window identity checks, the session timer and the local preview.
+An inconclusive reading while Paint runs yields an empty `ActivityState` sentinel, logged as `Unconfirmed`. This suppresses the drawing timer and preserves generic presence. [Phase 3](./phase-3-activity.md) describes window identity checks, the session timer and the local preview.
 
 ---
 
