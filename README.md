@@ -90,7 +90,7 @@ If preview shows `Drawing`, stop it with **Ctrl+C**. Run `.\csp-presence.exe -ti
 
 This option uses Windows PowerShell and Windows text recognition (OCR) on a narrow, verified title strip in memory. It never saves or uploads the image. OCR can misread a name. Keep name sharing off for sensitive projects. A docked title expires after 30 seconds away from Paint. By default, only native window titles supply public dimensions.
 
-**Source builds after v0.1.1** can recognize a canvas even when Windows omits the filename. The tray shows the current drawing timer when you open the menu. If it says **Name unreadable**, Discord can still show **Currently Drawing**. The app skips project history until it can identify the drawing. For reliable project tracking in that case, detach the tab.
+**Source builds after v0.1.1** handle the small `*` Paint adds to an edited title on the tested setup. If the tray still says **Name unreadable**, Discord can show **Currently Drawing** and the session timer can run. Detach the tab to give the watcher a native title. Project time starts when the watcher can identify the drawing. It cannot assign earlier unnamed time to a project.
 
 ## Run in the system tray
 

@@ -1,6 +1,6 @@
 # Known issues, workarounds and proposed fixes
 
-Updated 2026-12-17 for the **v0.1.1 Windows x64 prerelease**. Live testing was limited to **Clip Studio Paint PRO 4.0.3** on one Windows installation with a **Gaomon tablet using Wintab**. No other Paint version or edition, tablet setup or Windows Ink configuration has been verified. The [pen-only sample](phase-0-feasibility.md) showed idle resets during a short check. It cannot establish accuracy over a full drawing session.
+Updated 2026-12-18 for the **v0.1.1 Windows x64 prerelease** and subsequent source changes. Live testing was limited to **Clip Studio Paint PRO 4.0.3** on one Windows installation with a **Gaomon tablet using Wintab**. No other Paint version or edition, tablet setup or Windows Ink configuration has been verified. The [pen-only sample](phase-0-feasibility.md) showed idle resets during a short check. It cannot establish accuracy over a full drawing session.
 
 See the [automated verification log](./quality-of-life.md), [verification matrix](phase-5-release.md#verification-matrix) and [tray preview checks](phase-6a-tray.md) for the distinction between automated tests and live desktop results.
 
@@ -8,7 +8,7 @@ See the [automated verification log](./quality-of-life.md), [verification matrix
 
 - **No Discord status at all** — Start Discord desktop, check activity sharing and open Paint itself. The current source build also detects the visible Clip Studio Start window on the tested setup. Run `.\csp-presence.exe -check-config`. A successful check validates local settings and ID syntax. It cannot confirm the remote application's existence or visibility to other users.
 - **Start is running but the menu card is missing** — Restore the launcher and bring it to the front. Only the tested main window class and captions qualify. A hidden process, minimized window or helper does not qualify. Other launcher versions may expose different metadata. v0.1.1 monitors Paint only.
-- **A name disappears after an edit** — Windows OCR dropped an entire synthetic filename ending in `)*`. The [edited-title fix](phase-6a-tray.md#clip-studio-start-and-edited-titles) recovered the name at the tested font size. Other fonts or scales may still fail. Detach the tab for a native caption.
+- **A name disappears after an edit** — A narrow `*` after a parenthesized date caused Windows OCR to drop the name even when the size was readable. The [source fix](phase-6a-tray.md#narrow-edit-marker-on-paint-pro-403) recovered the exact edited title on the tested setup. Other fonts or scales may still fail. If **Name unreadable** persists, detach the tab for a native caption. Time spent without a confirmed name cannot be assigned to a project later.
 - **Status says “In Clip Studio Paint” but no timer** — The process was detected. The watcher needs a confirmed canvas before it can attribute time. Try the local check below.
 - **Wrong name or time** — Stop the watcher with Ctrl+C or **Exit CSP Presence**. Disable name sharing and run preview before resuming history. A public alias changes only Discord text.
 

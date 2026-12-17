@@ -44,7 +44,15 @@ A local five-second preview on Windows x64 reported `MainMenu` while Paint was c
 
 The earlier synthetic 22-pixel failure was reproducible by appending Paint's edit asterisk to a name ending in a parenthesized date. Windows OCR dropped the filename while reading the size. The reader now filters a single isolated, raised star shape before the size block from its in-memory copy. It leaves ambiguous shapes alone. Agreement across readings and foreground polls still applies. No changes are made to Paint or the document.
 
-All five synthetic OCR cases recovered the expected names and dimensions on this PC, including the same name with and without the edit marker. Go tests and vet passed. The user's actual edited title and final Discord card remain unverified. For a live check, start the watcher and open Start, then open a dated test canvas, make an edit and save. Compare the drawing label before and after saving. Check a reference app, return to Start, close Paint and finally minimize Start. Allow a Discord update interval between changes.
+All five synthetic OCR cases recovered the expected names and dimensions on this PC, including the same name with and without the edit marker. The first implementation still missed a narrower asterisk in Paint.
+
+### Narrow edit marker on Paint PRO 4.0.3
+
+On 2026-12-18 the live docked title passed all three OCR readings while saved. After an edit, all three readings lost the name but retained the dimensions. The four-pixel-wide asterisk had its stem on the left of the two center columns. The reader now checks either center while still requiring a crossbar, a matching fork and a gap. The checks for conflicting names and dimensions remain in place.
+
+With the asterisk visible, two foreground polls confirmed the exact expected title and 3500 × 4500 dimensions. This local check used only the verified title strip. Go tests, vet and the five Windows OCR fixtures passed. An isolated SQLite test with a simulated Discord client checked that a dated title resumed the same private project, produced a named card with dimensions and prior time, and kept both timers after saving.
+
+The combined card still needs a live profile check. With name, size and total sharing enabled, focus a disposable dated canvas, edit it and save. Check **Project total** after each change. Compare the card from another device while Paint stays focused, allowing 15 seconds for updates. Switching to another app on the same PC can change the activity to **Canvas open**.
 
 ## Session and project totals
 
