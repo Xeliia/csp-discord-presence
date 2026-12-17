@@ -8,6 +8,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"golang.org/x/sys/windows"
 )
 
@@ -26,11 +27,6 @@ var (
 	procGetLastInputInfo         = user32.NewProc("GetLastInputInfo")
 	procGetTickCount             = kernel32.NewProc("GetTickCount")
 )
-
-type processInfo struct {
-	PID     uint32
-	ExeName string
-}
 
 type windowInfo struct {
 	HWND       uintptr
@@ -63,7 +59,7 @@ func enumWindowProc(hwnd uintptr, parent uintptr) uintptr {
 	var pid uint32
 	procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	exe, ok := enumTargetPIDs[pid]
-	if !ok || (parent != 0 && processRole(exe) != "paint") {
+	if !ok || (parent != 0 && monitor.ProcessRole(exe) != "paint") {
 		return 1
 	}
 
@@ -76,37 +72,6 @@ func enumWindowProc(hwnd uintptr, parent uintptr) uintptr {
 		Foreground: hwnd == enumFgHWND,
 	})
 	return 1
-}
-
-// listProcesses snapshots all running processes on the system.
-func listProcesses() ([]processInfo, error) {
-	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil, fmt.Errorf("CreateToolhelp32Snapshot: %w", err)
-	}
-	defer windows.CloseHandle(snap)
-
-	var entry windows.ProcessEntry32
-	entry.Size = uint32(unsafe.Sizeof(entry))
-
-	if err := windows.Process32First(snap, &entry); err != nil {
-		return nil, fmt.Errorf("Process32First: %w", err)
-	}
-
-	var procs []processInfo
-	for {
-		procs = append(procs, processInfo{
-			PID:     entry.ProcessID,
-			ExeName: windows.UTF16ToString(entry.ExeFile[:]),
-		})
-		if err := windows.Process32Next(snap, &entry); err != nil {
-			if err == windows.ERROR_NO_MORE_FILES {
-				break
-			}
-			return nil, fmt.Errorf("Process32Next: %w", err)
-		}
-	}
-	return procs, nil
 }
 
 // Optionally inspect descendants of Paint windows for document captions.
@@ -131,7 +96,7 @@ func listVisibleWindows(targetPIDs map[uint32]string, fgHWND uintptr, children b
 		// EnumChildWindows includes all descendants. Only visit top-level roots.
 		for _, w := range enumResults {
 			// File dialogs expose folder paths in toolbar captions.
-			if processRole(targetPIDs[w.PID]) == "paint" && w.ClassName != "#32770" {
+			if monitor.ProcessRole(targetPIDs[w.PID]) == "paint" && w.ClassName != "#32770" {
 				procEnumChildWindows.Call(w.HWND, enumCallback, w.HWND)
 			}
 		}

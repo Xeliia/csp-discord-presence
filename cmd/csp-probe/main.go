@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
 
 func main() {
@@ -63,17 +65,10 @@ func main() {
 
 func printSnapshot(children bool) {
 	now := time.Now().Format("15:04:05.000")
-	procs, err := listProcesses()
+	cspPIDs, err := monitor.CSPProcesses()
 	if err != nil {
 		fmt.Printf("[%s] error listing processes: %v\n", now, err)
 		return
-	}
-
-	cspPIDs := make(map[uint32]string)
-	for _, p := range procs {
-		if processRole(p.ExeName) != "" {
-			cspPIDs[p.PID] = p.ExeName
-		}
 	}
 
 	idleDur, idleErr := getSystemIdleDuration()
@@ -83,7 +78,7 @@ func printSnapshot(children bool) {
 	}
 
 	fgHWND, fgPID := getForegroundInfo()
-	fgRole := processRole(cspPIDs[fgPID])
+	fgRole := monitor.ProcessRole(cspPIDs[fgPID])
 	if fgHWND == 0 || fgPID == 0 {
 		fgRole = "unknown"
 	} else if fgRole == "" {
@@ -98,7 +93,7 @@ func printSnapshot(children bool) {
 	}
 
 	for pid, exe := range cspPIDs {
-		fmt.Printf("  PROC pid=%d role=%s exe=%s\n", pid, processRole(exe), exe)
+		fmt.Printf("  PROC pid=%d role=%s exe=%s\n", pid, monitor.ProcessRole(exe), exe)
 	}
 
 	wins, err := listVisibleWindows(cspPIDs, fgHWND, children)

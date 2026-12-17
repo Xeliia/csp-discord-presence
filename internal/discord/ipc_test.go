@@ -1,9 +1,9 @@
-package main
+package discord
 
 import (
 	"bytes"
 	"encoding/binary"
-	"io"
+
 	"strings"
 	"testing"
 )
@@ -45,22 +45,23 @@ func TestReadIPCFrameRejectsInvalidLengths(t *testing.T) {
 	}
 }
 
-type testPipe struct {
-	io.Reader
-	io.Writer
-}
+func TestEncodeIPCFrame(t *testing.T) {
+	payload := []byte(`{"v":1,"client_id":"123"}`)
+	frame := encodeIPCFrame(0, payload)
 
-func (testPipe) Close() error { return nil }
-
-func TestExchangeIPCHandlesPing(t *testing.T) {
-	in := bytes.NewBuffer(encodeIPCFrame(ipcOpcodePing, []byte("echo")))
-	in.Write(encodeIPCFrame(ipcOpcodeFrame, []byte(`{"cmd":"DISPATCH","evt":"READY"}`)))
-	var out bytes.Buffer
-	if err := exchangeIPC(testPipe{in, &out}, ipcOpcodeHandshake, map[string]int{"v": 1}, ""); err != nil {
-		t.Fatal(err)
+	if len(frame) != 8+len(payload) {
+		t.Fatalf("len(frame) = %d, want %d", len(frame), 8+len(payload))
 	}
-	want := append(encodeIPCFrame(ipcOpcodeHandshake, []byte(`{"v":1}`)), encodeIPCFrame(ipcOpcodePong, []byte("echo"))...)
-	if !bytes.Equal(out.Bytes(), want) {
-		t.Errorf("unexpected frames: %q", out.Bytes())
+
+	gotOp := binary.LittleEndian.Uint32(frame[0:4])
+	gotLen := binary.LittleEndian.Uint32(frame[4:8])
+	if gotOp != 0 {
+		t.Fatalf("opcode = %d, want 0", gotOp)
+	}
+	if gotLen != uint32(len(payload)) {
+		t.Fatalf("length = %d, want %d", gotLen, len(payload))
+	}
+	if !bytes.Equal(frame[8:], payload) {
+		t.Fatalf("payload = %q, want %q", frame[8:], payload)
 	}
 }

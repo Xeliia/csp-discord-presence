@@ -1,11 +1,10 @@
-package main
+package discord
 
 import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
-	"time"
 )
 
 const (
@@ -31,39 +30,6 @@ func readIPCFrame(r io.Reader) (uint32, []byte, error) {
 	return binary.LittleEndian.Uint32(header[:4]), body, err
 }
 
-// A synchronous Windows pipe has no read deadline. Closing it cancels pending I/O.
-func exchangeIPC(pipe io.ReadWriteCloser, opcode uint32, payload any, nonce string) error {
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return err
-	}
-	timer := time.AfterFunc(5*time.Second, func() { pipe.Close() })
-	defer timer.Stop()
-
-	if _, err := pipe.Write(encodeIPCFrame(opcode, raw)); err != nil {
-		return err
-	}
-	for {
-		op, body, err := readIPCFrame(pipe)
-		if err != nil {
-			return err
-		}
-		switch op {
-		case ipcOpcodePing:
-			if _, err := pipe.Write(encodeIPCFrame(ipcOpcodePong, body)); err != nil {
-				return err
-			}
-			continue
-		case ipcOpcodeClose:
-			return fmt.Errorf("Discord closed the connection")
-		case ipcOpcodeFrame:
-			return checkReply(body, nonce)
-		default:
-			return fmt.Errorf("unexpected Discord opcode %d", op)
-		}
-	}
-}
-
 // READY contains account data. Never print raw IPC responses, even on errors.
 func checkReply(body []byte, nonce string) error {
 	var reply struct {
@@ -86,4 +52,14 @@ func checkReply(body []byte, nonce string) error {
 		return fmt.Errorf("expected matching SET_ACTIVITY acknowledgement")
 	}
 	return nil
+}
+
+// encodeIPCFrame serializes a Discord local IPC message as:
+// [4-byte little-endian opcode][4-byte little-endian length][payload].
+func encodeIPCFrame(opcode uint32, payload []byte) []byte {
+	frame := make([]byte, 8+len(payload))
+	binary.LittleEndian.PutUint32(frame[0:4], opcode)
+	binary.LittleEndian.PutUint32(frame[4:8], uint32(len(payload)))
+	copy(frame[8:], payload)
+	return frame
 }
