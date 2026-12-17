@@ -18,6 +18,7 @@ go.work.sum
 # Local user config, databases, and logs
 config.toml
 notes.txt
+/test/Probe.clip
 *.db
 *.db-wal
 *.db-shm

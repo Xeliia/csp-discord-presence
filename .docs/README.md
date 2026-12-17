@@ -19,15 +19,9 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 
 ## Current Status
 
-- **Active Phase:** Phase 0 — Feasibility Spike (not yet started)
-- **Completed:**
-  - Synthesized final project plan and architecture.
-  - Initialized Go module (`github.com/Xeliia/csp-discord-presence`, Go 1.24+).
-  - Scaffolded `cmd/csp-presence/main.go`, canonical 5-state evaluator (`internal/monitor/state.go` + unit tests), and `config.example.toml`.
-- **Next Immediate Action:**
-  1. Run a small Windows probe against a live Clip Studio Paint instance and fill in [phase-0-feasibility.md](./phase-0-feasibility.md).
-  2. Confirm exact window title formats, `CLIPStudioPaint.exe` vs `CLIPStudio.exe`, tablet input interaction with `GetLastInputInfo`, and Discord IPC connectivity.
-  3. Move into Phase 1 (minimal CSP process detection + Discord RPC presence).
+- **Phase 0** — [Live findings and remaining checks](./phase-0-feasibility.md) recorded on Windows with Paint 4.0.3 and Discord desktop.
+- Paint process identity and Discord publish/clear worked. The Gaomon/Wintab sample showed idle resets. The generic window caption persisted with a canvas open. Document detection and pen reliability require more evidence.
+- **Next milestone** — Phase 1 can rely on process detection alone for generic presence. The app entrypoint is still a scaffold. Keep document metadata and timing out of this milestone.
 
 ## Quick Commands (Windows / PowerShell)
 
@@ -35,9 +29,6 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 # Run tests
 go test ./...
 
-# Build the Windows executable
-go build -o bin/csp-presence.exe ./cmd/csp-presence
-
-# Run directly
-go run ./cmd/csp-presence
+# Inspect one snapshot without publishing to Discord
+go run ./cmd/csp-probe -once -discord-app-id=
 ```
