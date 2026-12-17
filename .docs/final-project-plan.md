@@ -249,10 +249,12 @@ Each phase ends with a concrete, verifiable outcome. Do not skip Phase 0.
 **Deliverable:** Short feasibility notes + throwaway Go probe confirming every Windows/CSP/Discord assumption.
 
 ### Phase 1 — Minimal Presence & Core Skeleton
-- [ ] Initialize Go module, project structure, logging, and Windows single-instance mutex.
-- [ ] Implement CSP process monitor (`CSPClosed` vs running).
-- [ ] Implement Discord RPC client with automatic reconnect/backoff when Discord is closed or restarted.
-- [ ] Publish basic static CSP Rich Presence when CSP runs and clear it when CSP exits.
+- [x] Initialize Go module, project structure, logging, and Windows single-instance mutex.
+- [x] Implement CSP process monitor (`CSPClosed` vs running).
+- [x] Implement Discord RPC client with automatic reconnect/backoff when Discord is closed or restarted.
+- [x] Publish basic static CSP Rich Presence when CSP runs and clear it when CSP exits.
+
+See the [Phase 1 verification log](./phase-1-presence.md) for live and simulated coverage.
 
 **Milestone:** Opening CSP sets Discord status; closing CSP clears it; Discord restarts recover automatically.
 

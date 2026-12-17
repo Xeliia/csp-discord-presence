@@ -14,6 +14,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [final-project-plan.md](./final-project-plan.md) | Full product vision, scope, phased roadmap, config spec, and v1.0 Definition of Done |
 | [architecture.md](./architecture.md) | System architecture, state machine diagram, module contracts, SQLite schema, and Win32/Discord constraints |
 | [phase-0-feasibility.md](./phase-0-feasibility.md) | Live checklist & findings log for Phase 0 (CSP process/window titles, stylus idle behavior, Discord IPC) |
+| [phase-1-presence.md](./phase-1-presence.md) | Process watcher, Discord IPC, verification results and remaining manual checks |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -21,13 +22,17 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 
 - **Phase 0** — [Live findings and remaining checks](./phase-0-feasibility.md) recorded on Windows with Paint 4.0.3 and Discord desktop.
 - Paint process identity and Discord publish/clear worked. The Gaomon/Wintab sample showed idle resets. The generic window caption persisted with a canvas open. Document detection and pen reliability require more evidence.
-- **Next milestone** — Phase 1 can rely on process detection alone for generic presence. The app entrypoint is still a scaffold. Keep document metadata and timing out of this milestone.
+- **Phase 1 implemented** — [Minimal presence](./phase-1-presence.md) runs as a single-instance console watcher. A live timed test confirmed publish and clear. Automatic recovery was tested with simulated disconnects.
+- **Next milestone** — Phase 2 needs a verified signal for document changes. Keep generic presence if Paint exposes only a generic caption.
 
 ## Quick Commands (Windows / PowerShell)
 
 ```powershell
 # Run tests
 go test ./...
+
+# Run the watcher after setting CSP_DISCORD_APP_ID
+go run ./cmd/csp-presence
 
 # Inspect one snapshot without publishing to Discord
 go run ./cmd/csp-probe -once -discord-app-id=

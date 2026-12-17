@@ -1,31 +1,41 @@
 # CSP Presence
 
-A lightweight, native Windows companion for **Clip Studio Paint** written in Go. It publishes context-aware **Discord Rich Presence** (`Workspace`, `Drawing`, `Background`, `Idle`) and tracks cumulative active drawing time per artwork locally in SQLite.
+A small Windows companion for Clip Studio Paint. While Paint runs, Discord Rich Presence shows **In Clip Studio Paint**. Closing Paint clears the activity. The companion stays open to watch for the next launch and retries automatically if Discord closes.
 
-> **Status** — The Phase 0 Windows probe is runnable. The companion itself is still a scaffold. See the [live findings](.docs/phase-0-feasibility.md).
+Phase 1 uses only process detection. It sends no artwork, filenames or paths. Document names, drawing and idle states, project timers, TOML settings and automatic startup are planned.
 
-## Documentation
+## Run on Windows
 
-Planning, architecture, and development continuity docs live in [`.docs/`](.docs/README.md):
+Use Windows 10/11, Discord desktop and Go 1.26 or newer to build from source. In the [Discord Developer Portal](https://discord.com/developers/applications), create or select an application named **Clip Studio Paint** and copy its Application ID. No public key, bot token or asset upload is needed for this text-only activity.
 
-- [`.docs/README.md`](.docs/README.md) — Quick-resume guide & current status
-- [`.docs/final-project-plan.md`](.docs/final-project-plan.md) — Full project plan, roadmap, and v1.0 Definition of Done
-- [`.docs/architecture.md`](.docs/architecture.md) — Architecture diagrams, state machine, module layout, and SQLite schema
-- [`.docs/phase-0-feasibility.md`](.docs/phase-0-feasibility.md) — Phase 0 Windows/CSP/Discord verification checklist
-
-## Quick Start
-
-Requires **Go 1.26+** on Windows 10/11.
+From PowerShell in the repository root, replace the placeholder with the numeric ID.
 
 ```powershell
-# Run unit tests
-go test ./...
-
-# Check Paint, idle time and Discord pipe availability without setting an activity
-go run ./cmd/csp-probe -once -discord-app-id=
-
-# Optional visible Discord test. Use your Developer Portal application ID.
-go run ./cmd/csp-probe -discord-app-id "<APPLICATION_ID>" -duration 16s
+$env:CSP_DISCORD_APP_ID = "<APPLICATION_ID>"
+go build -o bin/csp-presence.exe ./cmd/csp-presence
+.\bin\csp-presence.exe
 ```
 
-The probe prints local window titles, which can contain private names. The Discord test sends only fixed text and clears it on normal exit. Configuration file support is planned.
+Leave the console running. Start Paint itself, since the Clip Studio hub alone does not trigger presence. Stop the companion with **Ctrl+C** to clear the activity. A second launch exits without changing the first instance.
+
+- To try it briefly, run `.\bin\csp-presence.exe -duration 16s` with Paint already open.
+- To override the ID for one run, use `-discord-app-id "<APPLICATION_ID>"`.
+- To make a local executable that also works by double-clicking, build with the environment variable above set.
+
+```powershell
+go build -ldflags "-X main.defaultAppID=$env:CSP_DISCORD_APP_ID" -o bin/csp-presence.exe ./cmd/csp-presence
+```
+
+The flag takes priority over the environment variable, then the built-in ID. Building with a default ID embeds it in the executable. The repository does not include a default ID.
+
+## Development
+
+```powershell
+go test ./...
+go vet ./...
+
+# Inspect local window captions without publishing a Discord activity
+go run ./cmd/csp-probe -once -discord-app-id=
+```
+
+The diagnostic probe prints window captions that can contain private names. The companion does not inspect captions. See the [project docs](.docs/README.md), [Phase 0 findings](.docs/phase-0-feasibility.md) and [Phase 1 verification guide](.docs/phase-1-presence.md).
