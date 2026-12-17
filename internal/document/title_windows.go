@@ -24,9 +24,28 @@ var ocrScript string
 // TitleReader is used only when explicitly enabled. It holds the last text
 // and a digest, never a copy of the previous pixels.
 type TitleReader struct {
-	last [32]byte
-	text string
-	next time.Time
+	last    [32]byte
+	text    string
+	next    time.Time
+	failed  [32]byte
+	retryAt time.Time
+	backoff time.Duration
+}
+
+// Keep transient failures retryable without repeatedly spawning the helper
+// for an unchanged, unreadable strip. A different strip has its own budget.
+func (r *TitleReader) allow(key [32]byte, now time.Time) bool {
+	if now.Before(r.next) || (key == r.failed && now.Before(r.retryAt)) {
+		return false
+	}
+	r.next = now.Add(5 * time.Second)
+	if key != r.failed {
+		r.backoff = 0
+	}
+	r.failed = key
+	r.backoff = min(time.Minute, max(5*time.Second, r.backoff*2))
+	r.retryAt = now.Add(r.backoff)
+	return true
 }
 
 func (r *TitleReader) Read(w monitor.Window) string {
@@ -41,14 +60,34 @@ func (r *TitleReader) Read(w monitor.Window) string {
 	if key == r.last {
 		return r.text
 	}
-	if time.Now().Before(r.next) {
+	if !r.allow(key, time.Now()) {
 		return ""
 	}
-	r.next = time.Now().Add(5 * time.Second)
 	strip := enlarge(raw, width, height)
 	if len(strip) == 0 {
 		return ""
 	}
+	text := recognize(strip)
+	if text == "" {
+		return ""
+	}
+	// Focus or tab may have changed during OCR.
+	current, cw, ch := readCaptionStrip(w)
+	if cw != width || ch != height || sha256.Sum256(current) != key {
+		return ""
+	}
+	// A transient OCR failure must not poison the cache until the tab changes.
+	if doc := parseRecognized(text); doc.Name == "" && !doc.Workspace {
+		return text
+	}
+	r.last = key
+	r.text = text
+	r.backoff = 0
+	r.retryAt = time.Time{}
+	return r.text
+}
+
+func recognize(strip []byte) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	system, err := windows.GetSystemDirectory()
@@ -63,14 +102,7 @@ func (r *TitleReader) Read(w monitor.Window) string {
 	if err != nil {
 		return ""
 	}
-	// Focus or tab may have changed during OCR.
-	current, cw, ch := readCaptionStrip(w)
-	if cw != width || ch != height || sha256.Sum256(current) != key {
-		return ""
-	}
-	r.last = key
-	r.text = strings.TrimSpace(string(out))
-	return r.text
+	return strings.TrimSpace(string(out))
 }
 
 var (

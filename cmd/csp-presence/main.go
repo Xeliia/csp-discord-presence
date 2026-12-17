@@ -87,7 +87,7 @@ func run(logger *slog.Logger, opts options) error {
 	sampler := app.Sampler{
 		Windows:   func() (monitor.Snapshot, error) { return monitor.PaintWindows(opts.Process.Names) },
 		Idle:      activity.IdleDuration,
-		Documents: document.Resolver{Detector: detector},
+		Documents: document.Resolver{Detector: detector, PollInterval: time.Duration(opts.Activity.PollSeconds) * time.Second},
 	}
 	runner := app.Runner{
 		Log:             logger,

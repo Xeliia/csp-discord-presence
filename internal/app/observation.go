@@ -23,6 +23,7 @@ type Sampler struct {
 func (s *Sampler) Observe() (Sample, error) {
 	snapshot, err := s.Windows()
 	if err != nil {
+		s.Documents.Resolve(monitor.Snapshot{})
 		return Sample{}, err
 	}
 	canvas := s.Documents.Resolve(snapshot)

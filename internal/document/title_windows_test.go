@@ -1,0 +1,82 @@
+package document
+
+import (
+	"context"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+
+	"golang.org/x/sys/windows"
+)
+
+func TestOCRBackoff(t *testing.T) {
+	var r TitleReader
+	start := time.Now()
+	key := [32]byte{1}
+	for _, s := range []int{0, 5, 15, 35, 75, 135} {
+		now := start.Add(time.Duration(s) * time.Second)
+		if s > 0 && r.allow(key, now.Add(-time.Millisecond)) {
+			t.Fatal("early retry", s)
+		}
+		if !r.allow(key, now) {
+			t.Fatal("missing retry", s)
+		}
+	}
+	if !r.allow([32]byte{2}, start.Add(140*time.Second)) || r.backoff != 5*time.Second {
+		t.Fatal("new strip was throttled")
+	}
+}
+
+// Run explicitly with -bench BenchmarkSyntheticOCR -benchtime=1x.
+// The two fixtures are rendered in memory. This never reads a real window.
+func BenchmarkSyntheticOCR(b *testing.B) {
+	for _, tc := range []struct {
+		height     int
+		ink, paper string
+	}{{24, "White", "Black"}, {36, "Black", "White"}} {
+		b.Run(fmt.Sprintf("%dpx", tc.height), func(b *testing.B) {
+			sys, err := windows.GetSystemDirectory()
+			if err != nil {
+				b.Fatal(err)
+			}
+			script := fmt.Sprintf(`
+Add-Type -AssemblyName System.Drawing
+$h=%d
+$bitmap=[Drawing.Bitmap]::new(960,$h)
+$g=[Drawing.Graphics]::FromImage($bitmap)
+$g.Clear([Drawing.Color]::%s)
+$g.TextRenderingHint=[Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+$font=[Drawing.Font]::new("Segoe UI", [single]($h*0.62), [Drawing.GraphicsUnit]::Pixel)
+$g.DrawString("Probe (2160 x 3840px 600dpi 34.7%%) - CLIP STUDIO PAINT PRO", $font, [Drawing.Brushes]::%s, 30, 0)
+$g.Dispose()
+$bits=$bitmap.LockBits([Drawing.Rectangle]::new(0,0,960,$h),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$bytes=[byte[]]::new(960*$h*4)
+[Runtime.InteropServices.Marshal]::Copy($bits.Scan0,$bytes,0,$bytes.Length)
+$bitmap.UnlockBits($bits)
+[Console]::OpenStandardOutput().Write($bytes,0,$bytes.Length)
+`, tc.height, tc.paper, tc.ink)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, filepath.Join(sys, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script)
+			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+			raw, err := cmd.Output()
+			if err != nil || len(raw) != 960*tc.height*4 {
+				b.Fatal(err, len(raw))
+			}
+			strip := enlarge(raw, 960, tc.height)
+			if len(strip) == 0 {
+				b.Fatal("empty synthetic title")
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				result := recognize(strip)
+				if got := parseRecognized(result); got.Name != "Probe" || got.Width != 0 || got.Height != 0 {
+					b.Fatalf("unconfirmed synthetic OCR output %q", result)
+				}
+			}
+		})
+	}
+}

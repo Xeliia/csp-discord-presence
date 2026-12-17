@@ -99,6 +99,12 @@ func TestDockedCanvas(t *testing.T) {
 }
 
 func TestCaptionBand(t *testing.T) {
+	for _, height := range []int{18, 24, 30, 36, 42} {
+		_, top, _, h, ok := captionBand(-1920, -8, 0, func(x, y int) bool { return y >= 0 && y < height })
+		if !ok || top < 0 || top+h > height {
+			t.Fatal("unsafe scaled title strip", height, top, h)
+		}
+	}
 	// A restored desktop with an eight-pixel invisible resize border.
 	hit := func(x, y int) bool { return y >= 0 && y < 24 }
 	x, y, w, h, ok := captionBand(-8, -8, 1928, hit)
@@ -113,6 +119,19 @@ func TestCaptionBand(t *testing.T) {
 	} {
 		if _, _, _, _, ok := captionBand(-8, -8, 1928, blocked); ok {
 			t.Fatal("accepted unsafe title region")
+		}
+	}
+}
+
+func TestLocalizedTitles(t *testing.T) {
+	for _, name := range []string{"海の絵", "봄", "Café", "Лес", "لوحة"} {
+		doc := parseCaption(name + "* (1234 × 4321 px 300,0 dpi 12,5%) — CLIP STUDIO PAINT EX")
+		if doc.Name != name || doc.Width != 1234 || doc.Height != 4321 {
+			t.Fatal(doc)
+		}
+		ocr := parseRecognized(strings.ReplaceAll(ocr1+"\n"+ocr2, "Probe", name))
+		if ocr.Name != name || ocr.Width != 0 || ocr.Height != 0 {
+			t.Fatal(ocr)
 		}
 	}
 }

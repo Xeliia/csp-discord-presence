@@ -1,6 +1,12 @@
 package document
 
-import "github.com/Xeliia/csp-discord-presence/internal/monitor"
+import (
+	"time"
+
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+)
+
+const dockedLifetime = 30 * time.Second
 
 // Selection identifies the Paint window where a document was last confirmed.
 // A display name alone cannot distinguish two separate floating canvases.
@@ -18,16 +24,48 @@ func (s Selection) HasCanvas() bool {
 // Resolver follows a known canvas into the background without running OCR
 // there. Never select a document by enumeration order.
 type Resolver struct {
-	Detector Detector
-	last     Selection
+	Detector     Detector
+	PollInterval time.Duration
+	last         Selection
+	pending      Selection
+	confirmedAt  time.Time
 }
 
 func (r *Resolver) Resolve(s monitor.Snapshot) Selection {
+	return r.resolveAt(s, time.Now())
+}
+
+func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
+	pending := r.pending
+	r.pending = Selection{}
+	// Only a foreground reading can renew a docked title. Use wall time too
+	// because some Windows clocks exclude time spent in sleep.
+	age := now.Round(0).Sub(r.confirmedAt.Round(0))
+	lifetime := dockedLifetime
+	if s.Focus == monitor.FocusPaint {
+		lifetime = max(lifetime, 3*r.PollInterval)
+	}
+	if age < 0 || age >= lifetime || now.Sub(r.confirmedAt) >= lifetime {
+		pending = Selection{}
+		if r.last.Source == "ocr" {
+			r.last = Selection{}
+		}
+	}
 	switch {
 	case !s.Running:
 		r.last = Selection{}
 	case s.Focus == monitor.FocusPaint:
-		r.last = r.focused(s.Windows)
+		next := r.focused(s.Windows)
+		// A new OCR name needs two consecutive foreground polls on the same
+		// Paint process and window. Never show the previous tab while waiting.
+		if next.Source == "ocr" && next.Name != "" && next != r.last && next != pending {
+			r.pending = next
+			r.confirmedAt = now
+			r.last = Selection{}
+			return Selection{}
+		}
+		r.last = next
+		r.confirmedAt = now
 	case s.Focus == monitor.FocusOther:
 		r.last = r.background(s.Windows)
 	default:

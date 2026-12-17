@@ -42,6 +42,7 @@ func TestSamplerStateTransitions(t *testing.T) {
 		t.Fatal("sampled idle without an active canvas")
 	}
 	ocr = canvas + "\n" + canvas
+	check(monitor.StateUnknown)
 	check(monitor.StateDrawing)
 	idle = DefaultIdleThreshold
 	check(monitor.StateIdle)
@@ -49,7 +50,7 @@ func TestSamplerStateTransitions(t *testing.T) {
 	snapshot.Windows[0].Foreground = false
 	check(monitor.StateBackground)
 	check(monitor.StateBackground)
-	if readerCalls != 4 || idleCalls != 2 {
+	if readerCalls != 5 || idleCalls != 2 {
 		t.Fatal("sampled OCR or idle in background")
 	}
 	snapshot.Focus = monitor.FocusPaint

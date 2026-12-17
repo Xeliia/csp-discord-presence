@@ -3,6 +3,7 @@ package document
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
@@ -47,6 +48,7 @@ func TestDockedReadingInvalidation(t *testing.T) {
 		t.Helper()
 		w.Foreground = true
 		r.Resolve(monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}})
+		r.Resolve(monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}})
 	}
 	background := func(wins ...monitor.Window) Selection {
 		t.Helper()
@@ -84,4 +86,40 @@ func TestDockedReadingInvalidation(t *testing.T) {
 	if got := background(main, monitor.Window{HWND: 43, PID: 7, ClassName: canvasClass, Title: saved}); got.Workspace || !got.HasCanvas() || got.Name != "" {
 		t.Fatal("new floating canvas contradicted workspace", got)
 	}
+}
+
+func TestDockedAgreementAndExpiry(t *testing.T) {
+	w := monitor.Window{PID: 1, HWND: 2, Foreground: true, ClassName: mainClass, Title: "CLIP STUDIO PAINT"}
+	s := monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}}
+	var name string
+	r := Resolver{Detector: WindowDetector{ReadTitle: func(monitor.Window) string {
+		return strings.ReplaceAll(ocr1+"\n"+ocr2, "Probe", name)
+	}}}
+	now := time.Now()
+	check := func(sec int, read, want string) {
+		t.Helper()
+		name = read
+		got := r.resolveAt(s, now.Add(time.Duration(sec)*time.Second))
+		if got.Name != want || got.HasCanvas() != (want != "") {
+			t.Fatalf("at %ds got %+v, want %q", sec, got, want)
+		}
+	}
+	check(0, "猫", "")
+	check(2, "猫", "猫")
+	check(4, "Wrong", "")
+	check(6, "Poster", "")
+	s.Windows[0].PID++
+	check(8, "Poster", "")
+	check(10, "Poster", "Poster")
+	s.Focus = monitor.FocusOther
+	check(39, "", "Poster")
+	check(40, "", "")
+	s.Focus = monitor.FocusPaint
+	check(42, "Poster", "")
+	s.Focus = monitor.FocusUnknown
+	check(43, "", "")
+	s.Focus = monitor.FocusPaint
+	check(44, "Poster", "")
+	check(46, "Poster", "Poster")
+	check(160, "Poster", "")
 }
