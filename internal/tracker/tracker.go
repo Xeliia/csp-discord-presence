@@ -26,6 +26,13 @@ type Tracker struct {
 	elapsed, saved time.Duration
 }
 
+func (t *Tracker) Progress() storage.Progress {
+	if t == nil || t.key == "" {
+		return storage.Progress{}
+	}
+	return storage.Progress{ID: t.session.ID, Elapsed: t.elapsed}
+}
+
 // Continuous guards both clocks because the monotonic clock can stop in sleep.
 func Continuous(last, now time.Time, interval time.Duration) bool {
 	delta := now.Sub(last)
