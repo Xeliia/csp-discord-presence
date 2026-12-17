@@ -1,6 +1,7 @@
 package tracker
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -9,22 +10,24 @@ import (
 )
 
 func TestProjectIdentity(t *testing.T) {
+	tr := new(Tracker)
 	for _, name := range []string{"", " Illustration ", "Illustration1", "untitled-3", "Canvas 42", "C:/private.clip"} {
-		if got := project(document.Result{Name: name}, false); got.Key != "" {
+		if got := tr.project(document.Result{Name: name}); got.Key != "" {
 			t.Fatal(got)
 		}
 	}
-	if got := project(document.Result{Name: "Illustration1"}, true); got.Key != "name:illustration1" {
+	tr.TrackUnsaved = true
+	if got := tr.project(document.Result{Name: "Illustration1"}); !strings.HasPrefix(got.Key, "temp:") {
 		t.Fatal(got)
 	}
 	doc := document.Result{Name: "  海 ART  ", Source: "caption", Width: 12, Height: 34}
 	want := storage.Project{Name: "海 ART", Key: "name:海 art", Width: 12, Height: 34}
-	if got := project(doc, false); got != want {
+	if got := tr.project(doc); got != want {
 		t.Fatal(got)
 	}
 	doc.Source = "ocr"
 	want.Width, want.Height = 0, 0
-	if got := project(doc, false); got != want {
+	if got := tr.project(doc); got != want {
 		t.Fatal(got)
 	}
 }

@@ -88,6 +88,9 @@ func (r *Runner) evaluate(now time.Time, s Sample) bool {
 	}
 	state := monitor.EvaluateState(s.Observation, threshold)
 	key := canvasKey{s.Canvas.PID, s.Canvas.HWND, s.Canvas.Name}
+	if r.Tracker != nil && (key != r.canvas || state == monitor.StateUnknown || state == monitor.StateCSPClosed || state == monitor.StateCSPWorkspace) {
+		r.Tracker.ResetVisit()
+	}
 	// A Discord timestamp is a wall-clock instant. Restart it after a long
 	// gap, even on machines whose monotonic clock stops during sleep.
 	interrupted := state != r.state || key != r.canvas || !tracker.Continuous(r.lastPoll, now, r.activeDelay())

@@ -2,8 +2,6 @@
 package tracker
 
 import (
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/Xeliia/csp-discord-presence/internal/document"
@@ -16,6 +14,8 @@ type History interface {
 }
 
 type Tracker struct {
+	Identity           Identity
+	temporary          string
 	History            History
 	TrackUnsaved       bool
 	CheckpointInterval time.Duration
@@ -33,25 +33,10 @@ func Continuous(last, now time.Time, interval time.Duration) bool {
 	return !last.IsZero() && delta >= 0 && delta <= 3*interval && wall >= 0 && wall <= 3*interval
 }
 
-// Paint does not expose save status. Skip common default names conservatively.
-var defaultName = regexp.MustCompile(`(?i)^(illustration|untitled|canvas)([ _-]?[0-9]+)?$`)
-
-func project(doc document.Result, trackUnsaved bool) storage.Project {
-	name := strings.TrimSpace(doc.Name)
-	if !document.ValidLabel(name) || (!trackUnsaved && defaultName.MatchString(name)) {
-		return storage.Project{}
-	}
-	p := storage.Project{Key: "name:" + strings.ToLower(name), Name: name}
-	if doc.Source == "caption" && doc.Width > 0 && doc.Height > 0 {
-		p.Width, p.Height = doc.Width, doc.Height
-	}
-	return p
-}
-
 // Record receives samples eligible under the user's tracking policy.
 // A state change, canvas switch or polling gap begins a new period.
 func (t *Tracker) Record(now time.Time, doc document.Result, newPeriod bool) (time.Duration, error) {
-	p := project(doc, t.TrackUnsaved)
+	p := t.project(doc)
 	if newPeriod || p.Key != t.key {
 		if err := t.Stop(); err != nil {
 			return 0, err
