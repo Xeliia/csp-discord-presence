@@ -1,5 +1,18 @@
-# Build the portable Windows x64 package without a personal application ID.
+# The application ID is public and recoverable from the executable.
+# Never supply a client secret, bot token or Discord user credentials.
+param(
+    [string]$ApplicationId = $env:CSP_RELEASE_APP_ID,
+    [switch]$Unconfigured
+)
 $ErrorActionPreference = 'Stop'
+$flags = '-s -w'
+if (!$Unconfigured) {
+    [uint64]$numericId = 0
+    if ($ApplicationId -cnotmatch '^[1-9][0-9]{0,19}\z' -or ![uint64]::TryParse($ApplicationId, [ref]$numericId)) {
+        throw 'Supply a numeric public -ApplicationId or CSP_RELEASE_APP_ID. For a build without a default, pass -Unconfigured.'
+    }
+    $flags += " -X main.defaultAppID=$ApplicationId"
+}
 $oldCGO = $env:CGO_ENABLED
 $oldOS = $env:GOOS
 $oldArch = $env:GOARCH
@@ -10,8 +23,20 @@ try {
     $env:GOARCH = 'amd64'
     $dist = New-Item -ItemType Directory -Force -Path 'dist'
     $exe = Join-Path $dist.FullName 'csp-presence.exe'
-    go build -trimpath -buildvcs=false -ldflags '-s -w' -o $exe ./cmd/csp-presence
+    go build -trimpath -buildvcs=false -ldflags $flags -o $exe ./cmd/csp-presence
     if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
+
+    # Exercise the distribution default without reading the developer's settings.
+    if (!$Unconfigured) {
+        $previousId = $env:CSP_DISCORD_APP_ID
+        try {
+            $env:CSP_DISCORD_APP_ID = ''
+            & $exe -config config.example.toml -check-config
+            if ($LASTEXITCODE -ne 0) { throw 'Packaged application ID check failed' }
+        } finally {
+            $env:CSP_DISCORD_APP_ID = $previousId
+        }
+    }
 
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = Join-Path $dist.FullName 'csp-presence-windows-amd64.zip'

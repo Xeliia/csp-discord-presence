@@ -13,6 +13,7 @@ executable_names = ["CLIPStudioPaint.exe"]
 [discord]
 # Set false for local tracking without Discord.
 enabled = true
+# Leave blank for the configured release. A custom ID overrides the included one.
 application_id = ""
 show_document_name = false
 show_canvas_dimensions = true
