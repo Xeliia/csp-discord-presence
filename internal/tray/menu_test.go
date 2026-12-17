@@ -1,0 +1,47 @@
+package tray
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Xeliia/csp-discord-presence/internal/app"
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+	"github.com/Xeliia/csp-discord-presence/internal/storage"
+)
+
+func TestMenuStatus(t *testing.T) {
+	d := storage.Day{Duration: time.Hour + time.Second + time.Millisecond, Projects: 1, Sessions: 3}
+	s := app.Status{Tracking: true, Discord: true, Hidden: true, Paused: true, State: monitor.StateDrawing}
+	entries := menu(s, d, nil)
+	for _, want := range []item{
+		{label: "CSP Presence  ·  Paused"}, {label: "Discord hidden"},
+		{label: "Today  ·  1h0m1s"}, {label: "1 project  ·  3 sessions"},
+		{label: "Hide Discord activity", command: privacy, checked: true},
+		{label: "Resume watcher", command: pause}, {label: "Exit CSP Presence", command: quit},
+	} {
+		if !slices.Contains(entries, want) {
+			t.Errorf("missing %+v in %+v", want, entries)
+		}
+	}
+	for _, entry := range menu(app.Status{}, d, nil) {
+		if entry.command == privacy || strings.Contains(entry.label, "Today") {
+			t.Error("disabled feature", entry)
+		}
+	}
+	s.Retrying = true
+	s.ClearFailed = true
+	entries = menu(s, d, errors.New("sensitive name"))
+	for _, want := range []string{"Discord clear unconfirmed", "Today's history unavailable", "History paused · retrying"} {
+		if !slices.Contains(entries, item{label: want}) {
+			t.Error("missing warning", want)
+		}
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.label, "sensitive") {
+			t.Fatal("raw error exposed")
+		}
+	}
+}
