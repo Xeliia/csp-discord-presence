@@ -4,7 +4,24 @@ A small Windows companion for Clip Studio Paint. It sets Discord Rich Presence w
 
 The watcher uses Paint focus and recent Windows input to distinguish drawing, idle time and reference breaks. It never reads keystrokes or brush strokes. It saves recognized project names and drawing time locally by default. Sharing names or totals on Discord and reading docked title bars are separate opt-ins.
 
-## Run on Windows
+## Quick start on Windows
+
+Extract the entire Windows x64 ZIP to a permanent folder. Open PowerShell there. The portable executable needs no Go installation. Windows 10/11 and Discord desktop are recommended for presence. For a local test without an account, run `.\csp-presence.exe -preview -duration 15s`.
+
+1. Copy `config.example.toml` to `%APPDATA%\CSPPresence\config.toml` and open it. These commands preserve an existing file.
+
+   ```powershell
+   $folder = Join-Path $env:APPDATA 'CSPPresence'
+   New-Item -ItemType Directory -Force -Path $folder | Out-Null
+   $file = Join-Path $folder 'config.toml'
+   if (!(Test-Path -LiteralPath $file)) { Copy-Item .\config.example.toml $file }
+   notepad.exe $file
+   ```
+
+2. Under `[discord]`, set `application_id` to your numeric Discord Application ID in quotes. For local history alone set `enabled = false` in that section. For docked tabs on Paint 4.0.3 set `title_ocr = true` under `[general]` if you want local recognition.
+3. Run `.\csp-presence.exe -check-config` and then `.\csp-presence.exe`. Leave the console open or minimized. The watcher detects Paint whether you opened it before or after the companion. Stop with **Ctrl+C**.
+
+## Build from source
 
 Use Windows 10/11, Discord desktop and Go 1.26 or newer to build from source. In the [Discord Developer Portal](https://discord.com/developers/applications), create or select an application named **Clip Studio Paint** and copy its Application ID. No public key, bot token or asset upload is needed for this text-only activity.
 
@@ -26,7 +43,35 @@ Leave the console running. Start Paint itself, since the Clip Studio hub alone d
 go build -ldflags "-X main.defaultAppID=$env:CSP_DISCORD_APP_ID" -o bin/csp-presence.exe ./cmd/csp-presence
 ```
 
-The flag takes priority over the environment variable, then the built-in ID. Building with a default ID embeds it in the executable. The repository does not include a default ID.
+The ID lookup order is the flag, `CSP_DISCORD_APP_ID`, the TOML file, then a built-in ID. Building with a default ID embeds it in the executable. The repository does not include a default ID.
+
+## Choose how it runs
+
+The examples below use the source build in `bin`. For the portable package, run `.\csp-presence.exe` instead.
+
+- **Resident** is the default. When Paint closes, presence clears and the watcher waits for the next launch.
+- **One Paint session** uses `-exit-on-close` or `general.exit_when_csp_closes = true`. It waits until Paint has been detected and exits on its next confirmed closure.
+- **Local history only** uses `-discord=false`. This needs no application ID and still records eligible time.
+- **Windows sign-in** is optional. Set `start_with_windows = true` in the file, save it, then run the following from the permanent installation. Ordinary launches never edit the registry.
+
+```powershell
+.\bin\csp-presence.exe -startup apply
+.\bin\csp-presence.exe -startup status
+```
+
+This registers the executable and absolute config path for your Windows user under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` as `CSPPresence`. A console opens at login. Use the file for persistent options, including the Discord ID. Temporary command-line flags are not copied. To turn it off, use `-startup remove` or set the option to false and apply again. Remove the entry before moving the executable.
+
+### Configuration
+
+The [commented example](config.example.toml) lists every setting. The watcher uses defaults if its normal file is missing. To select another file, pass `-config "C:\path\config.toml"`. A requested file must exist. Restart after editing. Explicit command-line options, including `-show-document-name=false`, override TOML values.
+
+| Section | What you can change |
+|---|---|
+| general | Startup preference, exit on close, title OCR and log level (debug, info, warn or error) |
+| process | Paint executable names, matched exactly without regard to case. Use only Paint processes you trust. The Clip Studio hub is excluded. |
+| discord | Enable publishing, set the application ID, choose name, dimensions and total visibility, and supply optional image keys |
+| activity | Idle threshold in minutes (1–1440), active poll seconds (1–60) and dormant poll seconds (1–300) |
+| tracking | Local history, default names, background and idle counting, checkpoint seconds (1–3600) |
 
 ## Preview activity locally
 
@@ -60,10 +105,9 @@ The watcher saves active time across launches in `%LOCALAPPDATA%\CSPPresence\his
 .\bin\csp-presence.exe -title-ocr -tracking=false
 ```
 
-- Only consecutive Drawing readings count. A long polling gap, such as sleep, starts a new session. A crash can lose roughly the last minute of progress.
+- By default only consecutive Drawing readings count. A gap over three monitor intervals starts a new session. A crash can lose about one checkpoint interval of progress. Optional background or idle counting includes time away from drawing and can overstate active work.
 - Paint provides a display name without a reliable path. Files with the same name share a total, even in different folders. A rename or OCR error can split the history. A public alias does not change which project gets credit.
 - Names like `Illustration1`, `Canvas` and `Untitled` are skipped unless you add `-track-unsaved`. Paint's edit marker cannot reliably identify unsaved canvases. A custom name can be tracked even before the first save.
-- Command-line flags control this build. TOML loading and automatic startup are planned for Phase 5. See the [Phase 4 verification log](.docs/phase-4-tracking.md) for recovery details and checks.
 
 ## Choose what to share
 
@@ -85,13 +129,25 @@ Choose one command. Stop a running watcher with Ctrl+C before changing options.
 - **Manual label** overrides detected names, including when recognition is unavailable or another app has focus. A recognized empty workspace still shows **No active canvas**. A label is public for the duration of the run.
 - The watcher logs local changes at the next poll, usually within two seconds. Discord updates are spaced at least 15 seconds apart on an existing connection, so brief transitions can be skipped. Closing Paint clears the activity on the next process check.
 
-The [logo](assets/csp_logo.png) and [workspace image](assets/csp_workspace.jpg) are reference assets. The current activity is text-only.
+### Optional Discord images
+
+Upload the [logo](assets/csp_logo.png) and optionally the [workspace image](assets/csp_workspace.jpg) to the application's Rich Presence art assets in the Developer Portal. Copy their exact keys into `csp_logo_asset_key` and `csp_workspace_asset_key` under `[discord]`. The workspace uses the logo if its own key is empty. Leave both blank for text only. The companion sends keys to Discord and never uploads files.
+
+## Troubleshooting and removal
+
+- **No activity** — Check `-check-config`, the application ID, Discord desktop and activity sharing. Run Paint itself. A second watcher exits if one is already running.
+- **Only generic activity** — Try `-preview -title-ocr` with a visible Paint title bar. A blocked or ambiguous reading leaves presence generic. An alias can supply a public label.
+- **History unavailable** — Check that your account can write to `%LOCALAPPDATA%\CSPPresence`, then restart. Avoid editing SQLite files while the watcher runs.
+- **Uninstall** — Run `.\bin\csp-presence.exe -startup remove` from the registered location, stop the watcher with Ctrl+C and remove the application folder. Keep or delete your config and local history separately. Deleting `history.db` and its companion files permanently discards saved time.
 
 ## Development
 
 ```powershell
 go test ./...
 go vet ./...
+
+# Create dist\csp-presence.exe and dist\csp-presence-windows-amd64.zip without an embedded ID
+.\scripts\build-release.ps1
 
 # Inspect local window captions without publishing a Discord activity
 go run ./cmd/csp-probe -once -discord-app-id=
@@ -100,4 +156,4 @@ go run ./cmd/csp-probe -once -discord-app-id=
 go run ./cmd/csp-probe -title-ocr -duration 30s -discord-app-id=
 ```
 
-The diagnostic probe prints window captions and optional OCR text that can contain private names. The watcher's `-preview` mode prints state changes without document names. See the [project docs](.docs/README.md), [document detection guide](.docs/phase-2-documents.md) and [Phase 3 verification log](.docs/phase-3-activity.md).
+The diagnostic probe prints window captions and optional OCR text that can contain private names. The watcher's `-preview` mode prints state changes without document names. See the [project docs](https://github.com/Xeliia/csp-discord-presence/tree/main/.docs) and [Phase 5 verification log](https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/phase-5-release.md).

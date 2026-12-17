@@ -209,16 +209,19 @@ CREATE INDEX IF NOT EXISTS idx_sessions_open ON sessions(ended_at) WHERE ended_a
 start_with_windows = false
 exit_when_csp_closes = false
 log_level = "info"
+title_ocr = false
 
 [process]
 executable_names = ["CLIPStudioPaint.exe"]
 
 [discord]
 enabled = true
-application_id = ""             # Built-in default app ID, overridable by user
-show_document_name = true
+application_id = ""             # Portable builds ship without an application ID
+show_document_name = false
 show_canvas_dimensions = true
-show_project_time = true
+show_project_time = false
+csp_logo_asset_key = ""
+csp_workspace_asset_key = ""
 # Optional static buttons (max 2) can be added post-MVP
 
 [activity]
@@ -227,6 +230,7 @@ monitor_interval_seconds = 2
 dormant_interval_seconds = 5    # Polling interval while CSP is closed
 
 [tracking]
+enabled = true
 count_background_time = false
 count_idle_time = false
 track_unsaved_documents = false
@@ -288,11 +292,13 @@ See the [Phase 4 verification log](./phase-4-tracking.md) for the implemented sc
 **Milestone:** Active drawing time persists accurately across document switches, restarts, sleep cycles, and crashes.
 
 ### Phase 5 — Configuration, Lifecycle & Release Polish
-- [ ] Implement TOML config loading, validation, and safe defaults.
-- [ ] Support both resident watcher mode (optional Windows startup registration) and `--exit-on-close` mode.
+- [x] Implement TOML config loading, validation, and safe defaults.
+- [x] Support both resident watcher mode (optional Windows startup registration) and `--exit-on-close` mode.
 - [ ] Run full edge-case test matrix and verify low idle CPU/memory usage.
-- [ ] Write `README.md` covering setup, Discord App ID/assets, configuration, troubleshooting, and uninstall.
-- [ ] Build release Windows `.exe`.
+- [x] Write `README.md` covering setup, Discord App ID/assets, configuration, troubleshooting, and uninstall.
+- [x] Build release Windows `.exe`.
+
+See the [Phase 5 verification matrix](./phase-5-release.md) for automated coverage, the idle measurement and remaining desktop checks.
 
 **Milestone:** Daily-driver v1.0 utility ready for unattended use.
 
@@ -343,7 +349,7 @@ Only after v1.0 is stable in daily use:
 - [ ] Put Windows to sleep/hibernate mid-session, wake up, and verify no phantom time was added.
 - [ ] Close/restart Discord while CSP remains open; start companion with Discord completely closed.
 - [ ] Force-kill (`taskkill /F`) companion mid-session and verify SQLite integrity + clean recovery on restart.
-- [ ] Attempt to launch a second instance and verify single-instance guard exits cleanly.
+- [x] Attempt to launch a second instance and verify single-instance guard exits cleanly.
 - [ ] Close CSP normally and via crash; verify presence clears and totals flush.
 
 ### v1.0 Definition of Done

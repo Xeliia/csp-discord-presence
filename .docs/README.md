@@ -18,6 +18,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [phase-2-documents.md](./phase-2-documents.md) | Floating captions, optional local title OCR, manual aliases and verification |
 | [phase-3-activity.md](./phase-3-activity.md) | Focus, idle detection, local preview, session timestamps and verification |
 | [phase-4-tracking.md](./phase-4-tracking.md) | SQLite history, project identity, active time, recovery and privacy options |
+| [phase-5-release.md](./phase-5-release.md) | TOML configuration, Windows startup, package builds, performance and release checks |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -29,7 +30,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - **Phase 2 implemented** — [Document detection](./phase-2-documents.md) uses native floating canvas captions and optional local title-bar OCR for docked tabs. The watcher also supports a public alias. Detected names are opt-in.
 - **Phase 3 implemented** — [Activity states](./phase-3-activity.md) now drive Discord presence. A local preview verified workspace, drawing, background, idle and return transitions. Unconfirmed samples use the generic fallback.
 - **Phase 4 implemented** — [Local project tracking](./phase-4-tracking.md) persists drawing time across launches. Sharing cumulative time on Discord is opt-in. Preview skips history entirely.
-- **Next milestone** — Phase 5 covers TOML settings, optional start with Windows, exit on Paint close, edge-case checks and release packaging.
+- **Phase 5 release candidate** — [Configuration and lifecycle](./phase-5-release.md) are implemented with a portable Windows build. Finish the remaining live checks before marking v1.0 stable. Tray controls are still deferred.
 
 ## Quick Commands (Windows / PowerShell)
 

@@ -78,10 +78,10 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
 
 | Package | Responsibility | OS-Specific? |
 |---|---|---|
-| `cmd/csp-presence` | Entrypoint, Windows named mutex (`Local\CSPPresenceSingleton`), signal/shutdown wiring | Partial |
+| `cmd/csp-presence` | Entrypoint, option precedence, explicit login registration, Windows named mutex (`Local\CSPPresenceSingleton`), signal/shutdown wiring | Windows |
 | `internal/app` | Main tick loop, dormant vs active polling intervals, sleep/hibernate gap guard | No |
 | `internal/monitor` | Process detection, foreground/main window inspection, pure `EvaluateState()` | Process/Window: Yes (`_windows.go`); State: No |
-| `internal/document` | `Detector` interface, window title parser, optional read-only `.clip` dimension lookup | Interface: No |
+| `internal/document` | Canvas selection, native title parser, optional local title-strip OCR. No artwork files are read. | OCR on Windows |
 | `internal/activity` | `GetLastInputInfo` wrapper returning elapsed time since last user input | Yes (`_windows.go`) |
 | `internal/tracker` | Active session lifecycle, monotonic tick accumulation, periodic checkpoints, crash recovery | No |
 | `internal/storage` | Pure-Go SQLite (`modernc.org/sqlite`) in WAL mode, migrations, CRUD | No |
@@ -102,7 +102,8 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
    - Images require pre-uploaded Discord Developer Portal asset keys or public HTTPS URLs (no local file paths).
 5. **Lifecycle modes:**
    - Default (`exit_when_csp_closes = false`): Resident lightweight watcher polling lazily (every ~5s) while CSP is closed, ramping up when CSP starts.
-   - Optional (`exit_when_csp_closes = true`): Exits cleanly after CSP closes (for shortcut/wrapper launches).
+   - Optional (`exit_when_csp_closes = true`) waits for the first successful Paint detection, then exits after a confirmed closure.
+   - Startup registration uses `-startup apply` with a saved TOML file. Ordinary launches and preview never write registry settings.
 
 ---
 
