@@ -20,16 +20,16 @@ func TestPreviewSkipsLocalHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(base, "CSPPresence", "history.db")
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatal("preview should not open history", err)
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatal("preview should not prepare history", err)
 	}
 	store, err := openHistory()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err := os.Stat(path); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("dormant watcher created history", err)
 	}
 }
 

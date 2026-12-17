@@ -36,6 +36,7 @@ type Runner struct {
 	Publish                    func(discord.Activity) (Presence, error)
 	Preview                    bool
 	Tracker                    *tracker.Tracker
+	OnPaintClosed              func() error
 
 	current      Presence
 	seenPaint    bool
@@ -131,6 +132,7 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 		r.seenPaint = true
 	}
 	now := clock()
+	previous := r.state
 	newPeriod := r.evaluate(now, sample)
 	var total time.Duration
 	if !r.Preview && r.Tracker != nil {
@@ -152,6 +154,11 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 	}
 	if r.state == monitor.StateCSPClosed {
 		r.clear()
+		if previous != monitor.StateCSPClosed && r.OnPaintClosed != nil {
+			if err := r.OnPaintClosed(); err != nil {
+				r.Log.Warn("could not release history", "error", err)
+			}
+		}
 		r.retryAt = time.Time{}
 		r.backoff = 0
 		return dormant

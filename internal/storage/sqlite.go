@@ -5,12 +5,16 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	_ "modernc.org/sqlite"
 )
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db   *sql.DB
+	path string
+}
 
 type Project struct {
 	Key, Name     string
@@ -47,20 +51,51 @@ CREATE INDEX idx_sessions_project_id ON sessions(project_id);
 CREATE INDEX idx_sessions_open ON sessions(ended_at) WHERE ended_at IS NULL;
 PRAGMA user_version = 1;`
 
+// ForWatcher defers opening SQLite until the first tracked canvas.
+// A leftover WAL can contain a crashed session. Recover it immediately. Open
+// also checks for unfinished rows every time tracking starts, even without a WAL.
+func ForWatcher(path string) (*Store, error) {
+	if _, err := os.Stat(path + "-wal"); os.IsNotExist(err) {
+		return &Store{path: path}, nil
+	}
+	return Open(path)
+}
+
 func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
+	s := &Store{path: path}
+	if err := s.connect(); err != nil {
 		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) connect() error {
+	if s.db != nil {
+		return nil
+	}
+	db, err := sql.Open("sqlite", s.path)
+	if err != nil {
+		return err
 	}
 	db.SetMaxOpenConns(1)
 	if err := initialize(db); err != nil {
 		db.Close()
-		return nil, err
+		return err
 	}
-	return &Store{db}, nil
+	s.db = db
+	return nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+// Close releases SQLite's connection and cache. Begin reconnects when Paint
+// returns. Store operations run serially on the watcher loop.
+func (s *Store) Close() error {
+	if s.db == nil {
+		return nil
+	}
+	err := s.db.Close()
+	s.db = nil
+	return err
+}
 
 func initialize(db *sql.DB) error {
 	if _, err := db.Exec("PRAGMA busy_timeout = 1500; PRAGMA foreign_keys = ON"); err != nil {
@@ -100,6 +135,9 @@ func initialize(db *sql.DB) error {
 }
 
 func (s *Store) Begin(p Project, at time.Time) (Session, error) {
+	if err := s.connect(); err != nil {
+		return Session{}, err
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Session{}, err
@@ -131,6 +169,9 @@ func (s *Store) Begin(p Project, at time.Time) (Session, error) {
 // Save uses the absolute elapsed duration so retrying a checkpoint cannot
 // double-credit time. Both the session and its project advance atomically.
 func (s *Store) Save(id int64, elapsed time.Duration, at time.Time, finish bool) error {
+	if s.db == nil {
+		return sql.ErrConnDone
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err

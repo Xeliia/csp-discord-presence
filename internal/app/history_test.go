@@ -65,12 +65,14 @@ func TestHistoryWithoutDiscord(t *testing.T) {
 	b := sample(true, document.Result{Name: "Poster"})
 	var current Sample
 	var failure error
+	closed := 0
 	r := Runner{
-		Log:       slog.New(slog.DiscardHandler),
-		Observe:   func() (Sample, error) { return current, failure },
-		Tracker:   &tracker.Tracker{History: store},
-		Presenter: discord.Presenter{Project: "Alias"},
-		Publish:   func(discord.Activity) (Presence, error) { return nil, errors.New("Discord offline") },
+		OnPaintClosed: func() error { closed++; return store.Close() },
+		Log:           slog.New(slog.DiscardHandler),
+		Observe:       func() (Sample, error) { return current, failure },
+		Tracker:       &tracker.Tracker{History: store},
+		Presenter:     discord.Presenter{Project: "Alias"},
+		Publish:       func(discord.Activity) (Presence, error) { return nil, errors.New("Discord offline") },
 	}
 	tick := func(sec int64, s Sample) {
 		current = s
@@ -98,6 +100,10 @@ func TestHistoryWithoutDiscord(t *testing.T) {
 	tick(906, b)
 	tick(908, b)
 	tick(910, sample(false, document.Result{}))
+	tick(911, sample(false, document.Result{}))
+	if closed != 1 {
+		t.Fatal("history close count", closed)
+	}
 	a.Canvas.Name = "ART"
 	tick(912, a)
 	tick(914, a)

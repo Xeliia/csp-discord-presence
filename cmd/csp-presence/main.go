@@ -123,6 +123,7 @@ func run(logger *slog.Logger, opts options) error {
 			logger.Warn("project tracking unavailable", "error", err)
 		} else {
 			defer store.Close()
+			runner.OnPaintClosed = store.Close
 			runner.Tracker = &tracker.Tracker{History: store, TrackUnsaved: opts.Tracking.Unsaved, CheckpointInterval: time.Duration(opts.Tracking.CheckpointSeconds) * time.Second}
 		}
 	}
@@ -140,5 +141,5 @@ func openHistory() (*storage.Store, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	return storage.Open(filepath.Join(dir, "history.db"))
+	return storage.ForWatcher(filepath.Join(dir, "history.db"))
 }

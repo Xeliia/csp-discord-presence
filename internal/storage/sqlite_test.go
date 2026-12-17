@@ -110,7 +110,14 @@ func TestCrashRecovery(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 23 {
 		t.Fatalf("child: %v %s", err, output)
 	}
-	s := openTest(t, path)
+	s, err := ForWatcher(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if s.db == nil {
+		t.Fatal("leftover WAL did not trigger recovery at startup")
+	}
 	var integrity, end string
 	if err := s.db.QueryRow("PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
 		t.Fatal(integrity, err)
@@ -121,6 +128,34 @@ func TestCrashRecovery(t *testing.T) {
 	resumed, err := s.Begin(p, at.Add(24*time.Hour))
 	if err != nil || resumed.PriorTotal != time.Minute {
 		t.Fatal(resumed, err)
+	}
+}
+
+func TestDormantHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	p := Project{Key: "name:a", Name: "A"}
+	at := time.Now()
+	for launch := 0; launch < 2; launch++ {
+		s, err := ForWatcher(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.db != nil {
+			t.Fatal("opened SQLite before drawing")
+		}
+		for i := 0; i < 2; i++ {
+			session, err := s.Begin(p, at)
+			if err != nil || session.PriorTotal != time.Duration(launch*2+i)*time.Second {
+				t.Fatal(session, err)
+			}
+			at = at.Add(time.Second)
+			if err := s.Save(session.ID, time.Second, at, true); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Close(); err != nil || s.db != nil {
+				t.Fatal("close", err)
+			}
+		}
 	}
 }
 
