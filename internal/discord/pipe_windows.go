@@ -35,16 +35,23 @@ func (c *Client) Poll() error {
 
 func OpenPipe() (*os.File, error) {
 	for i := 0; i < 10; i++ {
-		path := fmt.Sprintf(`\\.\pipe\discord-ipc-%d`, i)
-		ptr, err := windows.UTF16PtrFromString(path)
-		if err != nil {
-			return nil, err
-		}
-		h, err := windows.CreateFile(ptr, windows.GENERIC_READ|windows.GENERIC_WRITE,
-			0, nil, windows.OPEN_EXISTING, windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
-		if err == nil {
-			return os.NewFile(uintptr(h), path), nil
+		if pipe, err := openPipe(i); err == nil {
+			return pipe, nil
 		}
 	}
 	return nil, fmt.Errorf("cannot open discord-ipc-0..9 (is Discord desktop running?)")
+}
+
+func openPipe(index int) (*os.File, error) {
+	path := fmt.Sprintf(`\\.\pipe\discord-ipc-%d`, index)
+	ptr, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateFile(ptr, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		0, nil, windows.OPEN_EXISTING, windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(h), path), nil
 }

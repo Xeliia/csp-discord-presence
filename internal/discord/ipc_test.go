@@ -24,7 +24,7 @@ func TestCheckReply(t *testing.T) {
 		{"malformed", `{"private"`, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkReply([]byte(tc.body), tc.nonce)
+			_, err := decodeReply([]byte(tc.body), tc.nonce)
 			if (err == nil) != tc.ok {
 				t.Fatalf("checkReply returned %v, want success=%v", err, tc.ok)
 			}

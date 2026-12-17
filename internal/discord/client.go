@@ -11,18 +11,33 @@ import (
 // Client owns a synchronous pipe. Its methods run sequentially on the watcher.
 type Client struct {
 	pipe *os.File
+	user account
 }
 
 // Publish takes ownership of pipe, including on failure.
 func Publish(pipe *os.File, appID string, activity Activity) (*Client, error) {
+	c, err := handshake(pipe, appID)
+	if err != nil {
+		return nil, err
+	}
+	return c.publish(activity)
+}
+
+// Reading READY sends no activity. Close unmatched pipes directly, since
+// Client.Close would send an unwanted clear to a different account.
+func handshake(pipe *os.File, appID string) (*Client, error) {
 	c := &Client{pipe: pipe}
 	handshake := map[string]any{"v": 1, "client_id": appID}
 	if err := c.request(ipcOpcodeHandshake, handshake, ""); err != nil {
 		pipe.Close()
 		return nil, fmt.Errorf("handshake: %w", err)
 	}
+	return c, nil
+}
+
+func (c *Client) publish(activity Activity) (*Client, error) {
 	if err := c.Update(activity); err != nil {
-		pipe.Close()
+		c.pipe.Close()
 		return nil, fmt.Errorf("SET_ACTIVITY: %w", err)
 	}
 	return c, nil
@@ -86,7 +101,11 @@ func (c *Client) request(opcode uint32, payload any, nonce string) error {
 			return err
 		}
 		if body != nil {
-			return checkReply(body, nonce)
+			user, err := decodeReply(body, nonce)
+			if opcode == ipcOpcodeHandshake && err == nil {
+				c.user = user
+			}
+			return err
 		}
 	}
 }

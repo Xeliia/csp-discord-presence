@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,10 +13,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+var nextTestPipe atomic.Uint64
+
 // Use a real synchronous Windows duplex pipe, isolated from Discord.
 func testPipe(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
-	path := fmt.Sprintf(`\\.\pipe\csp-test-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	path := fmt.Sprintf(`\\.\pipe\csp-test-%d-%d`, os.Getpid(), nextTestPipe.Add(1))
 	ptr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		t.Fatal(err)

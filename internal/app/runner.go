@@ -287,7 +287,7 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	r.Presenter.Sent(clock(), want)
 	r.backoff = 0
 	r.retryAt = time.Time{}
-	r.Log.Info("Discord presence active")
+	r.Log.Info("Discord desktop acknowledged activity", "profile_visibility", "unverified")
 	return active
 }
 

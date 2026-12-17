@@ -31,27 +31,32 @@ func readIPCFrame(r io.Reader) (uint32, []byte, error) {
 }
 
 // READY contains account data. Never print raw IPC responses, even on errors.
-func checkReply(body []byte, nonce string) error {
+type account struct{ ID, Username string }
+
+func decodeReply(body []byte, nonce string) (account, error) {
 	var reply struct {
 		Cmd   string
 		Evt   string
 		Nonce string
-		Data  struct{ Code int }
+		Data  struct {
+			Code int
+			User account
+		}
 	}
 	if err := json.Unmarshal(body, &reply); err != nil {
-		return fmt.Errorf("invalid Discord reply")
+		return account{}, fmt.Errorf("invalid Discord reply")
 	}
 	if reply.Evt == "ERROR" {
-		return fmt.Errorf("Discord rejected request (code %d)", reply.Data.Code)
+		return account{}, fmt.Errorf("Discord rejected request (code %d)", reply.Data.Code)
 	}
 	if nonce == "" {
 		if reply.Cmd != "DISPATCH" || reply.Evt != "READY" {
-			return fmt.Errorf("expected Discord READY event")
+			return account{}, fmt.Errorf("expected Discord READY event")
 		}
 	} else if reply.Cmd != "SET_ACTIVITY" || reply.Nonce != nonce || reply.Evt != "" {
-		return fmt.Errorf("expected matching SET_ACTIVITY acknowledgement")
+		return account{}, fmt.Errorf("expected matching SET_ACTIVITY acknowledgement")
 	}
-	return nil
+	return reply.Data.User, nil
 }
 
 // encodeIPCFrame serializes a Discord local IPC message as:
