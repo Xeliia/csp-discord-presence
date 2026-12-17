@@ -87,6 +87,29 @@ func TestCheckpointRollback(t *testing.T) {
 	}
 }
 
+func TestFullDatabaseRollsBackAndRecovers(t *testing.T) {
+	s := openTest(t, filepath.Join(t.TempDir(), "history.db"))
+	// Limit this disposable database only. Never fill the host volume.
+	if _, err := s.db.Exec("PRAGMA max_page_count=1"); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now()
+	_, err := s.Begin(Project{Key: "name:test", Name: string(make([]byte, 128*1024))}, at)
+	if !Retryable(err) {
+		t.Fatal("expected SQLITE_FULL", err)
+	}
+	if _, err := s.db.Exec("PRAGMA max_page_count=1000"); err != nil {
+		t.Fatal(err)
+	}
+	session, err := s.Begin(Project{Key: "name:test", Name: "Test"}, at)
+	if err != nil || session.PriorTotal != 0 {
+		t.Fatal(session, err)
+	}
+	if err := s.Save(session.ID, time.Second, at.Add(time.Second), true); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCrashRecovery(t *testing.T) {
 	at := time.Unix(1700000000, 0)
 	checkpoint := at.Add(time.Minute)

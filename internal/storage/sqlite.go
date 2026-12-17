@@ -8,7 +8,8 @@ import (
 	"os"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 type Store struct {
@@ -58,7 +59,26 @@ func ForWatcher(path string) (*Store, error) {
 	if _, err := os.Stat(path + "-wal"); os.IsNotExist(err) {
 		return &Store{path: path}, nil
 	}
-	return Open(path)
+	s, err := Open(path)
+	if Retryable(err) {
+		// A writer can still be holding the WAL during startup. Begin will
+		// retry initialization before opening the next session.
+		return &Store{path: path}, nil
+	}
+	return s, err
+}
+
+// Retryable recognizes extended result codes by their SQLite primary code.
+func Retryable(err error) bool {
+	var e *sqlite.Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	switch e.Code() & 0xff {
+	case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED, sqlite3.SQLITE_FULL:
+		return true
+	}
+	return false
 }
 
 func Open(path string) (*Store, error) {
@@ -98,7 +118,7 @@ func (s *Store) Close() error {
 }
 
 func initialize(db *sql.DB) error {
-	if _, err := db.Exec("PRAGMA busy_timeout = 1500; PRAGMA foreign_keys = ON"); err != nil {
+	if _, err := db.Exec("PRAGMA busy_timeout = 250; PRAGMA foreign_keys = ON"); err != nil {
 		return err
 	}
 	var mode string

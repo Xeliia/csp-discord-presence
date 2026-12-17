@@ -7,6 +7,7 @@ import (
 
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+	"github.com/Xeliia/csp-discord-presence/internal/storage"
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 )
 
@@ -38,14 +39,16 @@ type Runner struct {
 	Tracker                    *tracker.Tracker
 	OnPaintClosed              func() error
 
-	current      Presence
-	seenPaint    bool
-	retryAt      time.Time
-	backoff      time.Duration
-	lastPoll     time.Time
-	state        monitor.ActivityState
-	canvas       canvasKey
-	drawingSince time.Time
+	current        Presence
+	seenPaint      bool
+	retryAt        time.Time
+	backoff        time.Duration
+	lastPoll       time.Time
+	state          monitor.ActivityState
+	canvas         canvasKey
+	drawingSince   time.Time
+	historyRetryAt time.Time
+	historyBackoff time.Duration
 }
 
 // Keep the timer stable through zoom, resize, save markers and IPC reconnects.
@@ -119,6 +122,45 @@ func (r *Runner) stopTracking() {
 	}
 }
 
+// Leave the failed checkpoint frozen until it can be closed. The next
+// session starts at a fresh sample, so a switch during a lock cannot mix
+// two projects or credit time spent waiting for storage.
+func (r *Runner) track(now time.Time, sample Sample, newPeriod bool) time.Duration {
+	if r.Preview || r.Tracker == nil || now.Before(r.historyRetryAt) {
+		return 0
+	}
+	var total time.Duration
+	var err error
+	if !r.historyRetryAt.IsZero() {
+		err = r.Tracker.Stop()
+		newPeriod = true
+	}
+	if err == nil {
+		if r.state == monitor.StateDrawing || (r.CountIdle && r.state == monitor.StateIdle) ||
+			(r.CountBackground && r.state == monitor.StateBackground) {
+			total, err = r.Tracker.Record(now, sample.Canvas.Result, newPeriod)
+		} else {
+			err = r.Tracker.Stop()
+		}
+	}
+	if storage.Retryable(err) {
+		r.historyBackoff = min(maxRetry, max(2*time.Second, 2*r.historyBackoff))
+		r.historyRetryAt = now.Add(r.historyBackoff)
+		r.Log.Warn("history paused, will retry", "error", err, "retry", r.historyBackoff)
+		return 0
+	}
+	if err != nil {
+		r.Log.Warn("project tracking disabled until restart", "error", err)
+		r.stopTracking()
+		r.Tracker = nil
+	} else if !r.historyRetryAt.IsZero() {
+		r.Log.Info("history writes resumed")
+	}
+	r.historyRetryAt = time.Time{}
+	r.historyBackoff = 0
+	return total
+}
+
 func (r *Runner) poll(clock func() time.Time) time.Duration {
 	active := r.activeDelay()
 	dormant := r.DormantInterval
@@ -137,27 +179,14 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 	now := clock()
 	previous := r.state
 	newPeriod := r.evaluate(now, sample)
-	var total time.Duration
-	if !r.Preview && r.Tracker != nil {
-		var err error
-		if r.state == monitor.StateDrawing || (r.CountIdle && r.state == monitor.StateIdle) ||
-			(r.CountBackground && r.state == monitor.StateBackground) {
-			total, err = r.Tracker.Record(now, sample.Canvas.Result, newPeriod)
-		} else {
-			err = r.Tracker.Stop()
-		}
-		if err != nil {
-			r.Log.Warn("project tracking disabled until restart", "error", err)
-			r.stopTracking()
-			r.Tracker = nil
-		}
-	}
+	retrying := !r.historyRetryAt.IsZero()
+	total := r.track(now, sample, newPeriod)
 	if observeErr != nil && r.current == nil {
 		return dormant
 	}
 	if r.state == monitor.StateCSPClosed {
 		r.clear()
-		if previous != monitor.StateCSPClosed && r.OnPaintClosed != nil {
+		if (previous != monitor.StateCSPClosed || retrying) && r.historyRetryAt.IsZero() && r.OnPaintClosed != nil {
 			if err := r.OnPaintClosed(); err != nil {
 				r.Log.Warn("could not release history", "error", err)
 			}

@@ -54,6 +54,69 @@ func TestOptionalTimePolicies(t *testing.T) {
 	r.stopTracking()
 }
 
+func TestLockedCheckpointAcrossSwitchAndExit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := sample(true, document.Result{Name: "Art"})
+	closed := 0
+	r := Runner{Log: slog.New(slog.DiscardHandler), Observe: func() (Sample, error) { return s, nil },
+		Tracker:       &tracker.Tracker{History: store, CheckpointInterval: 2 * time.Second},
+		OnPaintClosed: func() error { closed++; return store.Close() }}
+	tick := func(sec int64) { pollAt(&r, time.Unix(sec, 0)) }
+	tick(100)
+	tick(102)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("UPDATE projects SET document_name=document_name"); err != nil {
+		t.Fatal(err)
+	}
+	tick(104)
+	if r.historyBackoff != 2*time.Second || r.Tracker == nil {
+		t.Fatal("no retry", r.historyBackoff)
+	}
+	s.Canvas.Name = "Next"
+	tick(106)
+	if r.historyBackoff != 4*time.Second {
+		t.Fatal(r.historyBackoff)
+	}
+	s = Sample{}
+	tick(108)
+	if closed != 0 {
+		t.Fatal("released pending save")
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	tick(110)
+	if closed != 1 || !r.historyRetryAt.IsZero() {
+		t.Fatal(closed, r.historyRetryAt)
+	}
+	s = sample(true, document.Result{Name: "Next"})
+	tick(112)
+	tick(114)
+	s = Sample{}
+	tick(116)
+	for name, want := range map[string]int{"Art": 4, "Next": 2} {
+		var total int
+		err := db.QueryRow("SELECT total_active_seconds FROM projects WHERE document_name=?", name).Scan(&total)
+		if err != nil || total != want {
+			t.Fatal(name, total, err)
+		}
+	}
+}
+
 func TestHistoryWithoutDiscord(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.db")
 	store, err := storage.Open(path)
