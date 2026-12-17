@@ -16,6 +16,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [phase-0-feasibility.md](./phase-0-feasibility.md) | Live checklist & findings log for Phase 0 (CSP process/window titles, stylus idle behavior, Discord IPC) |
 | [phase-1-presence.md](./phase-1-presence.md) | Process watcher, Discord IPC, verification results and remaining manual checks |
 | [phase-2-documents.md](./phase-2-documents.md) | Floating captions, optional local title OCR, manual aliases and verification |
+| [phase-3-activity.md](./phase-3-activity.md) | Focus, idle detection, local preview, session timestamps and verification |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -25,7 +26,8 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - Paint process identity and Discord publish/clear worked. The Gaomon/Wintab sample showed idle resets. The generic window caption persisted with a canvas open. Document detection and pen reliability require more evidence.
 - **Phase 1 implemented** — [Minimal presence](./phase-1-presence.md) runs as a single-instance console watcher. A live timed test confirmed publish and clear. Automatic recovery was tested with simulated disconnects.
 - **Phase 2 implemented** — [Document detection](./phase-2-documents.md) uses native floating canvas captions and optional local title-bar OCR for docked tabs. The watcher also supports a public alias. Detected names are opt-in.
-- **Next milestone** — Phase 3 will integrate focus and inactivity with the state evaluator. Preserve the distinction between an unknown document and an explicitly empty workspace.
+- **Phase 3 implemented** — [Activity states](./phase-3-activity.md) now drive Discord presence. A local preview verified workspace, drawing, background, idle and return transitions. Unconfirmed samples use the generic fallback.
+- **Next milestone** — Phase 4 will add SQLite sessions, sleep-safe active time, checkpointing, crash recovery and project totals. Keep Discord timers separate from persisted totals.
 
 ## Quick Commands (Windows / PowerShell)
 
@@ -35,6 +37,9 @@ go test ./...
 
 # Run the watcher after setting CSP_DISCORD_APP_ID
 go run ./cmd/csp-presence
+
+# Check transitions locally without a Discord connection
+go run ./cmd/csp-presence -preview -title-ocr -idle-threshold 8s -duration 90s
 
 # Inspect one snapshot without publishing to Discord
 go run ./cmd/csp-probe -once -discord-app-id=

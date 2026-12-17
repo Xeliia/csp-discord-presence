@@ -269,9 +269,11 @@ See [Phase 2 findings](./phase-2-documents.md) for the opt-in title-bar OCR exce
 **Milestone:** Discord presence accurately reflects workspace vs active document and updates on tab switches.
 
 ### Phase 3 — Foreground, Idle & Central State Machine
-- [ ] Implement foreground window detection and `GetLastInputInfo` idle detector.
-- [ ] Wire all signals through the central `StateEvaluator` (`CSPClosed`, `CSPWorkspace`, `Drawing`, `Idle`, `Background`).
-- [ ] Add presence diffing and rate-limit awareness in `discord.Presenter`.
+- [x] Implement foreground window detection and `GetLastInputInfo` idle detector.
+- [x] Wire all signals through the central `StateEvaluator` (`CSPClosed`, `CSPWorkspace`, `Drawing`, `Idle`, `Background`).
+- [x] Add presence diffing and rate-limit awareness in `discord.Presenter`.
+
+See the [Phase 3 verification log](./phase-3-activity.md) for the local preview, timer semantics and handling of incomplete observations.
 
 **Milestone:** Switching to a reference browser shows `Background`; stepping away past the threshold shows `Idle`; returning resumes `Drawing`.
 

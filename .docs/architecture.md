@@ -65,10 +65,12 @@ stateDiagram-v2
 
 **Precedence order (strict):**
 1. `CSPClosed` — CSP process absent.
-2. `CSPWorkspace` — CSP running, no active document detected.
+2. `CSPWorkspace` — CSP running, empty workspace positively identified.
 3. `Background` — Document open, another window has focus (never treated as AFK).
 4. `Idle` — Document open, CSP has focus, inactivity ≥ `idle_threshold`.
 5. `Drawing` — Document open, CSP has focus, inactivity < `idle_threshold`.
+
+An inconclusive reading while Paint runs yields an empty `ActivityState` sentinel, logged as `Unconfirmed`. This suppresses the drawing timer and preserves generic presence without asserting any of the five states. [Phase 3](./phase-3-activity.md) describes window identity checks, the session timer and the local preview.
 
 ---
 
