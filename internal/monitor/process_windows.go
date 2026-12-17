@@ -71,6 +71,12 @@ func processesMatching(names []string) (map[uint32]string, error) {
 	return matches, nil
 }
 
+// PaintRunning checks process presence only, including while tracking is paused.
+func PaintRunning(names []string) (bool, error) {
+	processes, err := processesMatching(names)
+	return len(processes) > 0, err
+}
+
 // PaintWindows keeps Paint windows available for identity checks after a focus
 // change. It never reads the caption of the foreground app outside Paint.
 func PaintWindows(names []string) (Snapshot, error) {

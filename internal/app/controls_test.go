@@ -1,0 +1,135 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Xeliia/csp-discord-presence/internal/discord"
+	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+	"github.com/Xeliia/csp-discord-presence/internal/storage"
+	"github.com/Xeliia/csp-discord-presence/internal/tracker"
+)
+
+func TestHideAndPause(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	c := NewControls(true, true)
+	var starts []int64
+	var reads, checks int
+	p := new(fakePresence)
+	r := Runner{
+		Log: slog.New(slog.DiscardHandler), Controls: c, Tracker: &tracker.Tracker{History: store},
+		Observe:     func() (Sample, error) { reads++; return sample(true, document.Result{Name: "Sketch"}), nil },
+		WhilePaused: func() (bool, error) { checks++; return true, nil },
+		Publish:     func(a discord.Activity) (Presence, error) { starts = append(starts, a.Start); return p, nil },
+	}
+	start := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	tick := func(seconds int) time.Time {
+		now := start.Add(time.Duration(seconds) * time.Second)
+		pollAt(&r, now)
+		return now
+	}
+	tick(0)
+	c.TogglePrivacy()
+	tick(2)
+	tick(4)
+	if s := c.Snapshot(); s.Connected || !s.Hidden || s.Progress.Elapsed != 4*time.Second || p.clears != 1 || len(starts) != 1 {
+		t.Fatal("hiding must clear promptly and keep tracking", s)
+	}
+	c.TogglePrivacy()
+	now := tick(6)
+	if len(starts) != 2 || starts[1] != now.Unix() || c.Snapshot().Progress.Elapsed != 6*time.Second {
+		t.Fatal("fresh public timer, continuous local time", starts, c.Snapshot())
+	}
+	c.TogglePrivacy()
+	c.TogglePause()
+	tick(7)
+	tick(8)
+	if s := c.Snapshot(); s.Progress.ID != 0 || !s.Paused || !s.Hidden || p.clears != 2 || reads != 4 || checks != 2 {
+		t.Fatal("pause did not bypass readings and close history", s, reads, checks)
+	}
+	c.TogglePause()
+	tick(9)
+	if s := c.Snapshot(); s.Connected || s.Paused || !s.Hidden || s.State != monitor.StateDrawing || len(starts) != 2 {
+		t.Fatal("resume must respect existing privacy", s)
+	}
+	c.TogglePrivacy()
+	now = tick(11)
+	d, err := storage.Today(path, now, c.Snapshot().Progress)
+	if err != nil || d != (storage.Day{Duration: 8 * time.Second, Sessions: 2, Projects: 1}) || len(starts) != 3 {
+		t.Fatal("pause gap credited", d, err)
+	}
+	r.stopTracking()
+	r.clear()
+}
+
+func TestControlsWakePausedExitOnClose(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	c := NewControls(true, false)
+	sampled := make(chan struct{}, 1)
+	done := make(chan struct{})
+	r := Runner{
+		Log: slog.New(slog.DiscardHandler), Controls: c, ExitOnClose: true,
+		PollInterval: time.Hour, DormantInterval: time.Hour,
+		Observe:     func() (Sample, error) { return sample(true, document.Result{Name: "Test"}), nil },
+		Publish:     func(discord.Activity) (Presence, error) { sampled <- struct{}{}; return new(fakePresence), nil },
+		WhilePaused: func() (bool, error) { return false, nil },
+	}
+	go func() { defer close(done); r.Run(ctx) }()
+	select {
+	case <-sampled:
+		c.TogglePause()
+	case <-ctx.Done():
+		t.Fatal("watcher failed to start")
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("pause did not wake the watcher")
+	}
+	if s := c.Snapshot(); !s.Paused || s.Connected || s.State != monitor.StateCSPClosed {
+		t.Fatal(s)
+	}
+}
+
+type failedClear struct{ fakePresence }
+
+func (*failedClear) Close() error { return errors.New("no acknowledgement") }
+
+func TestPauseDuringObservation(t *testing.T) {
+	c := NewControls(true, true)
+	r := Runner{
+		Log: slog.New(slog.DiscardHandler), Controls: c, current: new(failedClear),
+		Observe:     func() (Sample, error) { c.TogglePause(); return sample(true, document.Result{Name: "Sketch"}), nil },
+		WhilePaused: func() (bool, error) { return true, nil },
+		Publish:     func(discord.Activity) (Presence, error) { t.Fatal("published after pause"); return nil, nil },
+	}
+	pollAt(&r, time.Now())
+	if s := c.Snapshot(); s.Connected || !s.ClearFailed || !s.TrackingUnavailable || s.State != monitor.StateUnknown || r.canvas.name != "" {
+		t.Fatal("stale observation or inaccurate status", s)
+	}
+}
+
+func TestExitDuringObservation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r := Runner{
+		Log: slog.New(slog.DiscardHandler), Controls: NewControls(true, false),
+		Observe: func() (Sample, error) {
+			cancel()
+			return sample(true, document.Result{Name: "Sketch"}), nil
+		},
+		Publish: func(discord.Activity) (Presence, error) { t.Fatal("published after exit"); return nil, nil },
+	}
+	r.Run(ctx)
+}

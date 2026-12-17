@@ -12,7 +12,9 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
 
-func pollAt(r *Runner, now time.Time) time.Duration { return r.poll(func() time.Time { return now }) }
+func pollAt(r *Runner, now time.Time) time.Duration {
+	return r.poll(context.Background(), func() time.Time { return now })
+}
 
 func sample(running bool, doc document.Result) Sample {
 	return Sample{

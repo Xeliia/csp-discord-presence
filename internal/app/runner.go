@@ -38,8 +38,11 @@ type Runner struct {
 	Preview                    bool
 	Tracker                    *tracker.Tracker
 	OnPaintClosed              func() error
+	Controls                   *Controls
+	WhilePaused                func() (bool, error)
 
 	current        Presence
+	clearFailed    bool
 	seenPaint      bool
 	retryAt        time.Time
 	backoff        time.Duration
@@ -62,14 +65,19 @@ type canvasKey struct {
 func (r *Runner) Run(ctx context.Context) {
 	defer r.clear()
 	defer r.stopTracking()
+	var wake <-chan struct{}
+	if r.Controls != nil {
+		wake = r.Controls.wake
+	}
 	for ctx.Err() == nil {
-		delay := r.poll(time.Now)
+		delay := r.poll(ctx, time.Now)
 		if r.ExitOnClose && r.seenPaint && r.state == monitor.StateCSPClosed {
 			return
 		}
 		select {
 		case <-ctx.Done():
 			return
+		case <-wake:
 		case <-time.After(delay):
 		}
 	}
@@ -161,13 +169,42 @@ func (r *Runner) track(now time.Time, sample Sample, newPeriod bool) time.Durati
 	return total
 }
 
-func (r *Runner) poll(clock func() time.Time) time.Duration {
+func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration {
+	if r.Controls != nil {
+		defer r.report()
+	}
 	active := r.activeDelay()
 	dormant := r.DormantInterval
 	if dormant <= 0 {
 		dormant = dormantInterval
 	}
-	sample, observeErr := r.Observe()
+	status := r.Controls.Snapshot()
+	if status.Paused || status.Hidden {
+		r.clear()
+		r.retryAt = time.Time{}
+		r.backoff = 0
+	}
+	var sample Sample
+	var observeErr error
+	if !status.Paused {
+		sample, observeErr = r.Observe()
+		if ctx.Err() != nil {
+			return dormant
+		}
+		// A click can arrive while waiting for a title reader.
+		status = r.Controls.Snapshot()
+		if status.Hidden || status.Paused {
+			r.clear()
+		}
+	}
+	if status.Paused {
+		// Preserve exit-on-close while skipping window titles, OCR and idle input.
+		running := r.seenPaint
+		if r.WhilePaused != nil {
+			running, observeErr = r.WhilePaused()
+		}
+		sample = Sample{Observation: monitor.Observation{CSPRunning: running, Inconclusive: true}}
+	}
 	if observeErr != nil {
 		// Avoid starting a new activity or keeping a stale drawing timer
 		// running through repeated snapshot failures.
@@ -195,17 +232,36 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 		r.backoff = 0
 		return dormant
 	}
+	if status.Paused {
+		return dormant
+	}
+	if status.Hidden {
+		r.drawingSince = time.Time{}
+		return active
+	}
 	if r.Preview || r.Publish == nil {
 		return active
 	}
 
-	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, total)
 	if r.current != nil {
 		if err := r.current.Poll(); err != nil {
 			r.Log.Warn("Discord disconnected", "error", err)
 			r.current = nil
 		}
 	}
+	// A SQLite retry or IPC read may have delayed this poll. Recheck before
+	// sending an update or opening a connection.
+	if latest := r.Controls.Snapshot(); latest.Hidden || latest.Paused || ctx.Err() != nil {
+		r.clear()
+		r.drawingSince = time.Time{}
+		return active
+	}
+	// Showing activity again starts a fresh public timer. Local accounting
+	// remains continuous across the hidden period.
+	if r.state == monitor.StateDrawing && r.drawingSince.IsZero() {
+		r.drawingSince = now
+	}
+	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, total)
 	if r.current != nil {
 		if !r.Presenter.Due(now, want) {
 			return active
@@ -227,6 +283,7 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 		return active
 	}
 	r.current = p
+	r.clearFailed = false
 	r.Presenter.Sent(clock(), want)
 	r.backoff = 0
 	r.retryAt = time.Time{}
@@ -245,8 +302,10 @@ func (r *Runner) clear() {
 		return
 	}
 	if err := r.current.Close(); err != nil {
+		r.clearFailed = true
 		r.Log.Warn("could not confirm presence removal", "error", err)
 	} else {
+		r.clearFailed = false
 		r.Log.Info("Discord presence stopped")
 	}
 	r.current = nil
