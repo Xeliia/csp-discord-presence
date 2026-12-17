@@ -78,6 +78,43 @@ func TestHistoryCLI(t *testing.T) {
 	}
 }
 
+func TestListProjectTotals(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("LOCALAPPDATA", base)
+	t.Setenv("APPDATA", base)
+	s, err := openHistory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for i, name := range []string{"Study", "Other", "Study"} {
+		start := time.Date(2026, 12, 10+i, 15, 0, 0, 0, time.Local)
+		elapsed := time.Duration(i+1) * time.Minute
+		row, err := s.Begin(storage.Project{Key: "name:" + name, Name: name}, start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Save(row.ID, elapsed, start.Add(elapsed), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	o, err := parseOptions([]string{"-history", "list", "-private-history"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := manageHistory(&out, o); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "Project total") || strings.Count(text, "4m0s") != 2 || strings.Contains(text, "Study") || strings.Contains(text, "Other") {
+		t.Fatal(text)
+	}
+}
+
 func TestIdentityOptions(t *testing.T) {
 	base := t.TempDir()
 	t.Setenv("APPDATA", base)

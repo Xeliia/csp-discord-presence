@@ -98,7 +98,15 @@ func manageHistory(out io.Writer, o options) error {
 		fmt.Fprintf(out, "Applied %s to %d session(s).\n", o.history, len(result.Rows))
 		return nil
 	}
-	fmt.Fprintln(out, "Session   Project   Start (local)       Duration   Label")
+	projectTotals := make(map[int64]time.Duration)
+	if o.history == "list" {
+		for _, row := range result.Rows {
+			projectTotals[row.ProjectID] += row.Elapsed
+		}
+		fmt.Fprintln(out, "Session   Project   Start (local)       Duration     Project total   Label")
+	} else {
+		fmt.Fprintln(out, "Session   Project   Start (local)       Duration     Label")
+	}
 	var total time.Duration
 	for _, row := range result.Rows {
 		start, err := time.Parse(time.RFC3339Nano, row.Started)
@@ -109,7 +117,11 @@ func manageHistory(out io.Writer, o options) error {
 		if o.Tracking.Private {
 			label = "(hidden)"
 		}
-		fmt.Fprintf(out, "%-9d %-9d %-19s %-10s %q\n", row.ID, row.ProjectID, start.Local().Format("2006-01-02 15:04"), row.Elapsed.Round(time.Second), label)
+		fmt.Fprintf(out, "%-9d %-9d %-19s %-12s ", row.ID, row.ProjectID, start.Local().Format("2006-01-02 15:04"), row.Elapsed.Round(time.Second))
+		if o.history == "list" {
+			fmt.Fprintf(out, "%-15s ", projectTotals[row.ProjectID].Round(time.Second))
+		}
+		fmt.Fprintf(out, "%q\n", label)
 		total += row.Elapsed
 	}
 	if result.Token != "" {
