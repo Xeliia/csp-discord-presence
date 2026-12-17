@@ -16,8 +16,13 @@ func TestPreviewSkipsLocalHistory(t *testing.T) {
 	t.Setenv("LOCALAPPDATA", base)
 	opts := options{preview: true, idleThreshold: time.Minute, duration: time.Millisecond}
 	opts.Tracking.Enabled = true
-	if err := run(slog.New(slog.DiscardHandler), opts); err != nil {
+	opts.General.Tray = true
+	var logs bytes.Buffer
+	if err := run(slog.New(slog.NewTextHandler(&logs, nil)), opts); err != nil {
 		t.Fatal(err)
+	}
+	if !bytes.Contains(logs.Bytes(), []byte("tray=false")) || bytes.Contains(logs.Bytes(), []byte("tray unavailable")) {
+		t.Fatal("preview should stay in the console", logs.String())
 	}
 	path := filepath.Join(base, "CSPPresence", "history.db")
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {

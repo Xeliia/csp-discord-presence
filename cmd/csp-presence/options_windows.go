@@ -38,6 +38,7 @@ func parseOptions(args []string) (options, error) {
 	fs.BoolVar(&o.Discord.ShowName, "show-document-name", false, "share canvas names on Discord")
 	fs.BoolVar(&o.Discord.ShowTime, "show-project-time", false, "share cumulative project time on Discord")
 	fs.BoolVar(&o.General.ExitOnClose, "exit-on-close", false, "wait for Paint and exit when it closes")
+	fs.BoolVar(&o.General.Tray, "tray", false, "show watcher controls in the Windows notification area")
 	fs.BoolVar(&o.General.TitleOCR, "title-ocr", false, "use Windows OCR on the focused Paint title bar")
 	fs.BoolVar(&o.Tracking.Enabled, "tracking", true, "save canvas names and active time locally")
 	fs.BoolVar(&o.Tracking.Unsaved, "track-unsaved", false, "include default names such as Illustration1 in history")
@@ -112,6 +113,8 @@ func parseOptions(args []string) (options, error) {
 			cfg.Discord.ShowTime = o.Discord.ShowTime
 		case "exit-on-close":
 			cfg.General.ExitOnClose = o.General.ExitOnClose
+		case "tray":
+			cfg.General.Tray = o.General.Tray
 		case "title-ocr":
 			cfg.General.TitleOCR = o.General.TitleOCR
 		case "tracking":

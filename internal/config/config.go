@@ -14,6 +14,7 @@ import (
 type Settings struct {
 	General struct {
 		StartWithWindows bool   `toml:"start_with_windows"`
+		Tray             bool   `toml:"tray"`
 		ExitOnClose      bool   `toml:"exit_when_csp_closes"`
 		LogLevel         string `toml:"log_level"`
 		TitleOCR         bool   `toml:"title_ocr"`

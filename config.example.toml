@@ -2,6 +2,8 @@
 [general]
 # Apply this setting explicitly with -startup apply from your permanent exe.
 start_with_windows = false
+# Show controls in the Windows notification area. Applies to the watcher only.
+tray = false
 exit_when_csp_closes = false
 log_level = "info"
 # Opt in to local title-strip recognition for docked tabs.

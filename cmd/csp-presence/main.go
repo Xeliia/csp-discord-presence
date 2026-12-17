@@ -24,6 +24,7 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
+	"github.com/Xeliia/csp-discord-presence/internal/tray"
 	"golang.org/x/sys/windows"
 )
 
@@ -67,7 +68,7 @@ func run(logger *slog.Logger, opts options) error {
 	}
 	if err == windows.ERROR_ALREADY_EXISTS {
 		if opts.history != "" {
-			return errors.New("stop the watcher with Ctrl+C before managing history")
+			return errors.New("exit the watcher from the tray or with Ctrl+C before managing history")
 		}
 		logger.Info("CSP Presence is already running")
 		return nil
@@ -140,7 +141,27 @@ func run(logger *slog.Logger, opts options) error {
 				CheckpointInterval: time.Duration(opts.Tracking.CheckpointSeconds) * time.Second}
 		}
 	}
-	logger.Info("watching for Clip Studio Paint", "preview", opts.preview, "discord", runner.Publish != nil, "tracking", runner.Tracker != nil, "idle_threshold", opts.idleThreshold)
+	if opts.General.Tray && !opts.preview {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		controls := app.NewControls(opts.Discord.Enabled, opts.Tracking.Enabled)
+		// A missing path also prevents openHistory from making a tracker.
+		path, _ := historyPath()
+		icon, err := tray.Start(controls, path, cancel)
+		if err != nil {
+			logger.Warn("tray unavailable, continuing in console", "error", err)
+		} else {
+			defer icon.Close()
+			runner.Controls = controls
+			runner.WhilePaused = func() (bool, error) {
+				sampler.Documents.Resolve(monitor.Snapshot{})
+				return monitor.PaintRunning(opts.Process.Names)
+			}
+			tray.DetachOwnedConsole()
+		}
+	}
+	logger.Info("watching for Clip Studio Paint", "preview", opts.preview, "discord", runner.Publish != nil, "tracking", runner.Tracker != nil, "idle_threshold", opts.idleThreshold, "tray", runner.Controls != nil)
 	runner.Run(ctx)
 	return nil
 }

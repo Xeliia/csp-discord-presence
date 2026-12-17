@@ -67,3 +67,27 @@ func TestInvalidOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestTrayOptions(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("APPDATA", base)
+	t.Setenv("CSP_DISCORD_APP_ID", "123")
+	path := filepath.Join(base, "tray.toml")
+	if err := os.WriteFile(path, []byte("[general]\ntray = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"-tray"}, true},
+		{[]string{"-config", path}, true},
+		{[]string{"-config", path, "-tray=false"}, false},
+	} {
+		o, err := parseOptions(tc.args)
+		if err != nil || o.General.Tray != tc.want {
+			t.Errorf("%v: tray=%v, err=%v", tc.args, o.General.Tray, err)
+		}
+	}
+}
