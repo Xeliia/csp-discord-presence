@@ -17,6 +17,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [phase-1-presence.md](./phase-1-presence.md) | Process watcher, Discord IPC, verification results and remaining manual checks |
 | [phase-2-documents.md](./phase-2-documents.md) | Floating captions, optional local title OCR, manual aliases and verification |
 | [phase-3-activity.md](./phase-3-activity.md) | Focus, idle detection, local preview, session timestamps and verification |
+| [phase-4-tracking.md](./phase-4-tracking.md) | SQLite history, project identity, active time, recovery and privacy options |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -27,7 +28,8 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - **Phase 1 implemented** — [Minimal presence](./phase-1-presence.md) runs as a single-instance console watcher. A live timed test confirmed publish and clear. Automatic recovery was tested with simulated disconnects.
 - **Phase 2 implemented** — [Document detection](./phase-2-documents.md) uses native floating canvas captions and optional local title-bar OCR for docked tabs. The watcher also supports a public alias. Detected names are opt-in.
 - **Phase 3 implemented** — [Activity states](./phase-3-activity.md) now drive Discord presence. A local preview verified workspace, drawing, background, idle and return transitions. Unconfirmed samples use the generic fallback.
-- **Next milestone** — Phase 4 will add SQLite sessions, sleep-safe active time, checkpointing, crash recovery and project totals. Keep Discord timers separate from persisted totals.
+- **Phase 4 implemented** — [Local project tracking](./phase-4-tracking.md) persists drawing time across launches. Sharing cumulative time on Discord is opt-in. Preview skips history entirely.
+- **Next milestone** — Phase 5 covers TOML settings, optional start with Windows, exit on Paint close, edge-case checks and release packaging.
 
 ## Quick Commands (Windows / PowerShell)
 

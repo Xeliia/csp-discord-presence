@@ -278,10 +278,12 @@ See the [Phase 3 verification log](./phase-3-activity.md) for the local preview,
 **Milestone:** Switching to a reference browser shows `Background`; stepping away past the threshold shows `Idle`; returning resumes `Drawing`.
 
 ### Phase 4 — SQLite Persistence & Active Time Tracking
-- [ ] Implement SQLite store (`modernc.org/sqlite`, WAL mode, schema migrations).
-- [ ] Track active drawing seconds per project with sleep/hibernate delta clamping.
-- [ ] Add periodic checkpointing, clean session closure, and crash recovery on startup.
-- [ ] Display formatted cumulative project time in Discord presence (when enabled).
+- [x] Implement SQLite store (`modernc.org/sqlite`, WAL mode, schema migrations).
+- [x] Track active drawing seconds per project with sleep/hibernate delta clamping.
+- [x] Add periodic checkpointing, clean session closure, and crash recovery on startup.
+- [x] Display formatted cumulative project time in Discord presence (when enabled).
+
+See the [Phase 4 verification log](./phase-4-tracking.md) for the implemented schema, name-based identity, private defaults and manual checks.
 
 **Milestone:** Active drawing time persists accurately across document switches, restarts, sleep cycles, and crashes.
 

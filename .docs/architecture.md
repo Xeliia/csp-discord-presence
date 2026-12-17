@@ -106,30 +106,34 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
 
 ---
 
-## 5. Provisional SQLite Schema
+## 5. SQLite schema v1
+
+The [storage package](../internal/storage/sqlite.go) applies the initial migration inside a transaction and rejects newer schema versions. The single-instance watcher opens one SQLite connection with WAL and foreign keys enabled. It restores unfinished sessions at their last checkpoint. See [Phase 4](./phase-4-tracking.md) for timing and identity rules.
 
 ```sql
-CREATE TABLE IF NOT EXISTS projects (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE projects (
+    id INTEGER PRIMARY KEY,
     document_key TEXT NOT NULL UNIQUE,
     document_name TEXT NOT NULL,
-    document_path TEXT,
     canvas_width INTEGER,
     canvas_height INTEGER,
-    total_active_seconds INTEGER NOT NULL DEFAULT 0,
+    total_active_ns INTEGER NOT NULL DEFAULT 0 CHECK(total_active_ns >= 0),
+    total_active_seconds INTEGER GENERATED ALWAYS AS (total_active_ns / 1000000000),
     created_at TEXT NOT NULL,
     last_active_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS sessions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    project_id INTEGER NOT NULL,
+CREATE TABLE sessions (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES projects(id),
     started_at TEXT NOT NULL,
+    checkpoint_at TEXT NOT NULL,
     ended_at TEXT,
-    active_seconds INTEGER NOT NULL DEFAULT 0,
-    FOREIGN KEY (project_id) REFERENCES projects(id)
+    active_ns INTEGER NOT NULL DEFAULT 0 CHECK(active_ns >= 0),
+    active_seconds INTEGER GENERATED ALWAYS AS (active_ns / 1000000000)
 );
 
-CREATE INDEX IF NOT EXISTS idx_sessions_project_id ON sessions(project_id);
-CREATE INDEX IF NOT EXISTS idx_sessions_open ON sessions(ended_at) WHERE ended_at IS NULL;
+CREATE INDEX idx_sessions_project_id ON sessions(project_id);
+CREATE INDEX idx_sessions_open ON sessions(ended_at) WHERE ended_at IS NULL;
+PRAGMA user_version = 1;
 ```

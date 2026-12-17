@@ -2,7 +2,7 @@
 
 A small Windows companion for Clip Studio Paint. It sets Discord Rich Presence while Paint runs, clears it when Paint closes, and watches for the next launch. It reconnects if Discord restarts.
 
-The watcher uses Paint focus and recent Windows input to distinguish drawing, idle time and reference breaks. It never reads keystrokes or brush strokes. Document names and local title-bar recognition are both off by default.
+The watcher uses Paint focus and recent Windows input to distinguish drawing, idle time and reference breaks. It never reads keystrokes or brush strokes. It saves recognized project names and drawing time locally by default. Sharing names or totals on Discord and reading docked title bars are separate opt-ins.
 
 ## Run on Windows
 
@@ -30,7 +30,7 @@ The flag takes priority over the environment variable, then the built-in ID. Bui
 
 ## Preview activity locally
 
-This command needs no application ID and makes no Discord connection. Stop any existing watcher first. With Paint in front, open a canvas, leave the pen and mouse untouched for 12 seconds, then switch to a reference app and return.
+This command needs no application ID, makes no Discord connection and never opens the history database. Stop any existing watcher first. With Paint in front, open a canvas, leave the pen and mouse untouched for 12 seconds, then switch to a reference app and return.
 
 ```powershell
 .\bin\csp-presence.exe -preview -title-ocr -idle-threshold 8s -duration 90s
@@ -46,7 +46,24 @@ This command needs no application ID and makes no Discord connection. Stop any e
 
 `Unconfirmed` means the watcher lacks reliable information. It falls back to **In Clip Studio Paint** or your public alias. For docked canvases, use `-title-ocr` to enable recognition. Without it, the main window on Paint 4.0.3 reports the same caption with and without a canvas.
 
-The timer measures the current uninterrupted drawing period. It restarts when you return from idle or background, switch documents or regain a confirmed reading. Use `-idle-threshold 10m` to change the default. Cumulative project time and automatic startup are planned.
+The timer measures the current uninterrupted drawing period. It restarts when you return from idle or background, switch documents or regain a confirmed reading. Use `-idle-threshold 10m` to change the default.
+
+## Track drawing time
+
+The watcher saves active time across launches in `%LOCALAPPDATA%\CSPPresence\history.db`. This local SQLite file contains display names, session times and verified dimensions when available. It contains no artwork. Tracking continues if Discord disconnects.
+
+```powershell
+# Show the project's cumulative time on Discord while drawing, keeping its name private
+.\bin\csp-presence.exe -title-ocr -show-project-time
+
+# Run without opening or writing local history
+.\bin\csp-presence.exe -title-ocr -tracking=false
+```
+
+- Only consecutive Drawing readings count. A long polling gap, such as sleep, starts a new session. A crash can lose roughly the last minute of progress.
+- Paint provides a display name without a reliable path. Files with the same name share a total, even in different folders. A rename or OCR error can split the history. A public alias does not change which project gets credit.
+- Names like `Illustration1`, `Canvas` and `Untitled` are skipped unless you add `-track-unsaved`. Paint's edit marker cannot reliably identify unsaved canvases. A custom name can be tracked even before the first save.
+- Command-line flags control this build. TOML loading and automatic startup are planned for Phase 5. See the [Phase 4 verification log](.docs/phase-4-tracking.md) for recovery details and checks.
 
 ## Choose what to share
 
