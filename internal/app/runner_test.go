@@ -42,6 +42,51 @@ func (p *fakePresence) Update(a discord.Activity) error {
 func (p *fakePresence) Poll() error  { return p.err }
 func (p *fakePresence) Close() error { p.clears++; return nil }
 
+func TestMainMenuLifecycle(t *testing.T) {
+	for _, oneShot := range []bool{false, true} {
+		menu := Sample{Observation: monitor.Observation{MainMenu: true, Inconclusive: true}}
+		s := menu
+		closed := 0
+		var cards []discord.Activity
+		p := new(fakePresence)
+		r := Runner{
+			Log: slog.New(slog.DiscardHandler), ExitOnClose: oneShot,
+			Observe:       func() (Sample, error) { return s, nil },
+			Publish:       func(a discord.Activity) (Presence, error) { cards = append(cards, a); return p, nil },
+			OnPaintClosed: func() error { closed++; return nil },
+			Presenter:     discord.Presenter{Project: "Alias", ShowProjectTime: true, Workspace: "home"},
+		}
+		now := time.Now()
+		pollAt(&r, now)
+		want := discord.Activity{Details: "In Main Menu", State: "Picking or creating a canvas", Image: "home"}
+		if len(cards) != 1 || cards[0] != want || r.seenPaint || !r.drawingSince.IsZero() {
+			t.Fatal(cards)
+		}
+		s = sample(true, document.Result{Name: "Study"})
+		pollAt(&r, now.Add(16*time.Second))
+		if len(p.updates) != 1 || p.updates[0].Start == 0 || !r.seenPaint {
+			t.Fatal("no drawing timer", p.updates)
+		}
+		s = menu
+		pollAt(&r, now.Add(18*time.Second))
+		if closed != 1 || p.clears != 1 || !r.drawingSince.IsZero() {
+			t.Fatal("Paint exit did not end drawing")
+		}
+		if oneShot {
+			if r.state != monitor.StateCSPClosed || len(cards) != 1 {
+				t.Fatal("one-shot mode remained in menu")
+			}
+		} else if r.state != monitor.StateMainMenu || len(cards) != 2 || cards[1] != want {
+			t.Fatal(cards)
+		}
+		s = Sample{}
+		pollAt(&r, now.Add(20*time.Second))
+		if closed != 1 || r.current != nil || r.state != monitor.StateCSPClosed {
+			t.Fatal("did not return to standby")
+		}
+	}
+}
+
 func TestPaintLifecycle(t *testing.T) {
 	var running bool
 	var probeErr error

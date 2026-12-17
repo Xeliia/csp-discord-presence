@@ -9,6 +9,18 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
 
+func TestLauncherObservation(t *testing.T) {
+	snapshot := monitor.Snapshot{MainMenu: true, Focus: monitor.FocusOther}
+	s := Sampler{Windows: func() (monitor.Snapshot, error) { return snapshot, nil }}
+	// No idle reader or title detector should be needed for the launcher.
+	for _, snapshot.Running = range []bool{false, true} {
+		got, err := s.Observe()
+		if err != nil || monitor.EvaluateState(got.Observation, DefaultIdleThreshold) != monitor.StateMainMenu || got.Canvas.HasCanvas() {
+			t.Fatal(got, err)
+		}
+	}
+}
+
 func TestSamplerStateTransitions(t *testing.T) {
 	const mainClass = "742DEA58-ED6B-4402-BC11-20DFC6D08040"
 	const title = "CLIP STUDIO PAINT"

@@ -53,26 +53,26 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 	switch state {
 	case monitor.StateCSPClosed:
 		return Activity{}
-	case monitor.StateCSPWorkspace:
+	case monitor.StateMainMenu, monitor.StateCSPWorkspace:
 		a.Details, a.State = "Browsing Clip Studio", "No active canvas"
+		if state == monitor.StateMainMenu {
+			a.Details, a.State = "In Main Menu", "Picking or creating a canvas"
+		}
 		if p.Workspace != "" {
 			a.Image = p.Workspace
 		}
-	case monitor.StateBackground:
-		a.State = "Canvas open"
+	case monitor.StateBackground, monitor.StateIdle:
+		a.Details, a.State = "Canvas open", "In background"
 		if label != "" {
-			a.State = limit(a.State + " · " + label)
-		}
-	case monitor.StateDrawing, monitor.StateIdle:
-		if label != "" {
-			a.Details = limit("Drawing: " + label)
+			a.Details = limit("Canvas: " + label)
 		}
 		if state == monitor.StateIdle {
 			a.State = "Idle / AFK"
-			return a
 		}
-		if label == "" {
-			a.Details = "Currently Drawing"
+	case monitor.StateDrawing:
+		a.Details = "Currently Drawing"
+		if label != "" {
+			a.Details = limit("Drawing: " + label)
 		}
 		if w, h := doc.Dimensions(p.ShowDockedDimensions); !p.HideDimensions && w > 0 && h > 0 {
 			a.State = fmt.Sprintf("%d × %d px", w, h)

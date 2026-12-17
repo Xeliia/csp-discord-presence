@@ -27,7 +27,9 @@ func activity(s app.Status) string {
 	case s.Paused:
 		return "Paused"
 	case s.State == monitor.StateCSPClosed:
-		return "Waiting for Paint"
+		return "Waiting for Clip Studio"
+	case s.State == monitor.StateMainMenu:
+		return "Main menu"
 	case s.State == monitor.StateCSPWorkspace:
 		return "Workspace"
 	case s.State == monitor.StateBackground:

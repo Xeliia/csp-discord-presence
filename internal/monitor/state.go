@@ -9,6 +9,7 @@ const (
 	// StateUnknown is an inconclusive sample, not an empty workspace.
 	StateUnknown      ActivityState = ""
 	StateCSPClosed    ActivityState = "CSPClosed"
+	StateMainMenu     ActivityState = "MainMenu"
 	StateCSPWorkspace ActivityState = "CSPWorkspace"
 	StateDrawing      ActivityState = "Drawing"
 	StateIdle         ActivityState = "Idle"
@@ -18,6 +19,7 @@ const (
 // Observation captures raw, point-in-time readings from OS/window detectors.
 type Observation struct {
 	CSPRunning        bool
+	MainMenu          bool
 	CSPForeground     bool
 	Inconclusive      bool
 	HasActiveDocument bool
@@ -25,8 +27,11 @@ type Observation struct {
 }
 
 // EvaluateState derives the canonical ActivityState from a single Observation.
-// Precedence: CSPClosed > CSPWorkspace > Background > Idle > Drawing.
+// MainMenu represents Clip Studio Start and never credits a drawing.
 func EvaluateState(obs Observation, idleThreshold time.Duration) ActivityState {
+	if obs.MainMenu && !obs.CSPForeground {
+		return StateMainMenu
+	}
 	if !obs.CSPRunning {
 		return StateCSPClosed
 	}

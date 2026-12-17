@@ -77,32 +77,23 @@ func PaintRunning(names []string) (bool, error) {
 	return len(processes) > 0, err
 }
 
-// PaintWindows keeps Paint windows available for identity checks after a focus
-// change. It never reads the caption of the foreground app outside Paint.
+// PaintWindows scans Paint and Start in one snapshot. Only Paint windows can
+// reach the document detector, even when the launcher has focus.
 func PaintWindows(names []string) (Snapshot, error) {
-	processes, err := processesMatching(names)
+	processes, err := processesMatching(append(names[:len(names):len(names)], "CLIPStudio.exe"))
 	if err != nil {
 		return Snapshot{}, err
 	}
 	if len(processes) == 0 {
 		return Snapshot{}, nil
 	}
-	s := Snapshot{Running: true}
 	h, pid := ForegroundInfo()
-	if h == 0 || pid == 0 {
-		return s, nil
-	}
-	s.Windows, err = VisibleWindows(processes, h, false)
+	wins, err := VisibleWindows(processes, h, false)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	if current, owner := ForegroundInfo(); current != h || owner != pid {
-		return s, nil
+		return studioSnapshot(processes, wins, 0), nil
 	}
-	if _, ok := processes[pid]; ok {
-		s.Focus = FocusPaint
-	} else {
-		s.Focus = FocusOther
-	}
-	return s, nil
+	return studioSnapshot(processes, wins, pid), nil
 }

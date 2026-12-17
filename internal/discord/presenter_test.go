@@ -29,12 +29,13 @@ func TestPublicActivity(t *testing.T) {
 		{hidden, monitor.StateDrawing, Activity{Details: "Currently Drawing", State: "2160 × 3840 px", Start: start.Unix()}},
 		{named, monitor.StateDrawing, Activity{Details: "Drawing: Private", State: "2160 × 3840 px", Start: start.Unix()}},
 		{alias, monitor.StateDrawing, Activity{Details: "Drawing: Poster", State: "2160 × 3840 px", Start: start.Unix()}},
-		{hidden, monitor.StateIdle, Activity{Details: "In Clip Studio Paint", State: "Idle / AFK"}},
-		{named, monitor.StateIdle, Activity{Details: "Drawing: Private", State: "Idle / AFK"}},
-		{alias, monitor.StateIdle, Activity{Details: "Drawing: Poster", State: "Idle / AFK"}},
-		{hidden, monitor.StateBackground, Activity{Details: "In Clip Studio Paint", State: "Canvas open"}},
-		{named, monitor.StateBackground, Activity{Details: "In Clip Studio Paint", State: "Canvas open · Private"}},
-		{alias, monitor.StateBackground, Activity{Details: "In Clip Studio Paint", State: "Canvas open · Poster"}},
+		{alias, monitor.StateMainMenu, Activity{Details: "In Main Menu", State: "Picking or creating a canvas"}},
+		{hidden, monitor.StateIdle, Activity{Details: "Canvas open", State: "Idle / AFK"}},
+		{named, monitor.StateIdle, Activity{Details: "Canvas: Private", State: "Idle / AFK"}},
+		{alias, monitor.StateIdle, Activity{Details: "Canvas: Poster", State: "Idle / AFK"}},
+		{hidden, monitor.StateBackground, Activity{Details: "Canvas open", State: "In background"}},
+		{named, monitor.StateBackground, Activity{Details: "Canvas: Private", State: "In background"}},
+		{alias, monitor.StateBackground, Activity{Details: "Canvas: Poster", State: "In background"}},
 	} {
 		if got := tc.p.Activity(tc.state, doc, start, time.Hour); got != tc.want {
 			t.Errorf("%s got %+v want %+v", tc.state, got, tc.want)
@@ -47,7 +48,7 @@ func TestPublicActivity(t *testing.T) {
 	if draw.State != "" || draw.Start != 0 {
 		t.Fatal("invented dimensions or timer", draw)
 	}
-	for _, s := range []string{draw.Details, named.Activity(monitor.StateBackground, doc, start, 0).State} {
+	for _, s := range []string{draw.Details, named.Activity(monitor.StateBackground, doc, start, 0).Details} {
 		if !utf8.ValidString(s) || len(s) > 128 || !strings.HasSuffix(s, "…") {
 			t.Fatal(s)
 		}

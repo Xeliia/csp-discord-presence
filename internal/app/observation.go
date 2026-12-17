@@ -30,6 +30,7 @@ func (s *Sampler) Observe() (Sample, error) {
 	canvas := s.Documents.Resolve(snapshot)
 	obs := monitor.Observation{
 		CSPRunning:        snapshot.Running,
+		MainMenu:          snapshot.MainMenu,
 		CSPForeground:     snapshot.Focus == monitor.FocusPaint,
 		HasActiveDocument: canvas.HasCanvas(),
 		Inconclusive:      !canvas.HasCanvas() && !canvas.Workspace,

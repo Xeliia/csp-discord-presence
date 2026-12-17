@@ -48,7 +48,7 @@ func TestDockedPresenceWithoutProjectName(t *testing.T) {
 	}
 	snap.Focus, snap.Windows[0].Foreground = monitor.FocusOther, false
 	pollAt(&r, start.Add(18*time.Second))
-	if len(p.updates) != 2 || p.updates[1] != (discord.Activity{Details: "In Clip Studio Paint", State: "Canvas open"}) {
+	if len(p.updates) != 2 || p.updates[1] != (discord.Activity{Details: "Canvas open", State: "In background"}) {
 		t.Fatal("expected background without clock or name", p.updates)
 	}
 }

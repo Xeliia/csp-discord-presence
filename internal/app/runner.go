@@ -44,6 +44,7 @@ type Runner struct {
 	current        Presence
 	clearFailed    bool
 	seenPaint      bool
+	paintRunning   bool
 	retryAt        time.Time
 	backoff        time.Duration
 	lastPoll       time.Time
@@ -99,7 +100,7 @@ func (r *Runner) evaluate(now time.Time, s Sample) bool {
 	}
 	state := monitor.EvaluateState(s.Observation, threshold)
 	key := canvasKey{s.Canvas.PID, s.Canvas.HWND, s.Canvas.Name}
-	if r.Tracker != nil && (key != r.canvas || state == monitor.StateUnknown || state == monitor.StateCSPClosed || state == monitor.StateCSPWorkspace) {
+	if r.Tracker != nil && (key != r.canvas || state == monitor.StateUnknown || state == monitor.StateCSPClosed || state == monitor.StateCSPWorkspace || state == monitor.StateMainMenu) {
 		r.Tracker.ResetVisit()
 	}
 	// A Discord timestamp is a wall-clock instant. Restart it after a long
@@ -212,23 +213,35 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		sample = Sample{Observation: monitor.Observation{CSPRunning: true, Inconclusive: true}}
 	} else if sample.Observation.CSPRunning {
 		r.seenPaint = true
+	} else if r.ExitOnClose && r.seenPaint {
+		// One-shot mode ends when Paint exits even if Start stays open.
+		sample.Observation.MainMenu = false
 	}
 	now := clock()
-	previous := r.state
-	firstPaintPoll := r.lastPoll.IsZero() || previous == monitor.StateCSPClosed
+	firstPaintPoll := !r.paintRunning
+	paintEnded := r.paintRunning && !sample.Observation.CSPRunning
+	if observeErr == nil {
+		r.paintRunning = sample.Observation.CSPRunning
+	}
 	newPeriod := r.evaluate(now, sample)
 	retrying := !r.historyRetryAt.IsZero()
 	total := r.track(now, sample, newPeriod)
 	if observeErr != nil && r.current == nil {
 		return dormant
 	}
-	if r.state == monitor.StateCSPClosed {
+	if paintEnded {
+		// Clear the old project immediately even if Start is still visible.
 		r.clear()
-		if (previous != monitor.StateCSPClosed || retrying) && r.historyRetryAt.IsZero() && r.OnPaintClosed != nil {
+	}
+	if paintEnded || (retrying && !sample.Observation.CSPRunning) {
+		if r.historyRetryAt.IsZero() && r.OnPaintClosed != nil {
 			if err := r.OnPaintClosed(); err != nil {
 				r.Log.Warn("could not release history", "error", err)
 			}
 		}
+	}
+	if r.state == monitor.StateCSPClosed {
+		r.clear()
 		r.retryAt = time.Time{}
 		r.backoff = 0
 		return dormant
