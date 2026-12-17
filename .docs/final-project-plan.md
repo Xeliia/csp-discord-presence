@@ -316,6 +316,15 @@ Release these enhancements only after v1.0 is stable in daily use.
 - Local CLI or lightweight stats export (daily/weekly hours per artwork).
 - Windows installer / auto-update mechanism.
 
+### Future feature — Canvas Preview (tentative v5.0 or later)
+
+Deferred. Revisit around v5.0 at the earliest. No release is scheduled.
+
+- Offer an opt-in tray toggle, off by default, to replace the Discord logo with a small preview of the artwork. Exclude Paint controls and the surrounding desktop.
+- Take one snapshot when the user enters a canvas. Keep it unchanged through drawing, saves and switching away from Paint. A canvas opened blank stays blank on Discord for the entire visit, even after five hours of drawing. Leaving the canvas and re-entering it shows the latest progress.
+- Before implementation, revisit the local-only privacy rule and verify reliable canvas boundaries and entry detection. Explain external sharing and possible Discord caching before enabling previews.
+- Evaluate a temporary image proxy on Render and measure bandwidth, refetches and cold starts. Stop serving the preview when the user leaves the canvas or disables sharing. Fall back to the logo if capture or hosting is unavailable.
+
 ---
 
 ## 8. Explicitly Out of Scope for v1.0
