@@ -78,7 +78,7 @@ The [commented example](config.example.toml) lists every setting. The watcher us
 | process | Paint executable names, matched exactly without regard to case. Use only Paint processes you trust. The Clip Studio hub is excluded. |
 | discord | Enable publishing, set the application ID, choose name, dimensions and total visibility, and supply optional image keys |
 | activity | Idle threshold in minutes (1–1440), active poll seconds (1–60) and dormant poll seconds (1–300) |
-| tracking | Local history, default names, background and idle counting, checkpoint seconds (1–3600) |
+| tracking | Private history, project mappings, default names, background and idle counting, checkpoint seconds (1–3600) |
 
 ## Preview activity locally
 
@@ -113,8 +113,43 @@ The watcher opens SQLite on the first tracked canvas or when recovering an inter
 ```
 
 - By default only consecutive Drawing readings count. A gap over three monitor intervals starts a new session. A crash can lose about one checkpoint interval of progress. Optional background or idle counting includes time away from drawing and can overstate active work.
-- Paint provides a display name without a reliable path. Files with the same name share a total, even in different folders. A rename or OCR error can split the history. A public alias does not change which project gets credit.
+- Paint provides a display name without a reliable path. By default, files with the same name share a total, even in different folders. A rename or OCR error can split the history. A public alias does not change which project gets credit.
 - Names like `Illustration1`, `Canvas` and `Untitled` are skipped unless you add `-track-unsaved`. Paint's edit marker cannot reliably identify unsaved canvases. A custom name can be tracked even before the first save.
+
+### Keep names out of new history
+
+Run `.\bin\csp-presence.exe -private-history` or set `private_history = true` under `[tracking]`. The watcher uses local pseudonyms, omits stored dimensions and suppresses detected Discord names even if name sharing was enabled. A manual `-project` label is still public. Discord dimensions and cumulative time have their own settings. Dates and durations remain readable.
+
+Private mode starts separate totals and leaves earlier records in place. Keep `%LOCALAPPDATA%\CSPPresence\history.key` safe. Losing this file breaks the connection to earlier private totals. Keep it separate from database copies you share. Anyone with both may be able to guess canvas names.
+
+### Keep totals across renames
+
+For one run, use `-local-project "Sketch=poster-01"` to assign the display name Sketch to a local project. This keeps the ID off Discord. For continuing work after Save As, add these settings under the existing `[tracking]` section.
+
+```toml
+project_ids = { "Sketch" = "poster-01", "Final Poster" = "poster-01" }
+default_name_patterns = ["イラスト*", "Sin título*"]
+```
+
+- Mappings match exact display names ignoring case. IDs accept 1–64 letters A–Z, digits, underscores and hyphens. The command-line mapping overrides the matching config entry. These names remain readable in your config or shell history.
+- If two drawings both appear as Sketch, use a different ID on separate runs. The watcher cannot distinguish identical docked names on the same window automatically.
+- Explicit mappings take priority over the default-name filter. Additional patterns accept wildcards such as `*` and `?`. With `-track-unsaved`, each observed visit to a default-named canvas gets a temporary ID. Leaving the canvas or losing recognition can start another visit. Move selected sessions to a permanent ID if needed.
+
+### Correct or delete recorded sessions
+
+Stop the watcher with Ctrl+C first. These commands are local and work without Discord. Run the list command privately because it shows saved names. Add `-private-history` to hide labels.
+
+```powershell
+.\bin\csp-presence.exe -history list
+
+# Preview assigning two sessions to the same local project
+.\bin\csp-presence.exe -history move -sessions 12,15 -to poster-01
+
+# Preview deleting just one session
+.\bin\csp-presence.exe -history delete -sessions 12
+```
+
+Replace the example numbers with **session IDs**. Check the dates and durations. A move or delete only takes effect when repeated with the exact `-confirm` code printed by the preview. Changes are permanent. Back up the closed database first. A move changes selected past sessions. Set a matching project mapping for future work. Deletion removes the selected records from the app and does not erase backups or guarantee physical erasure.
 
 ## Choose what to share
 
@@ -132,7 +167,7 @@ Choose one command. Stop a running watcher with Ctrl+C before changing options.
 ```
 
 - **Floating canvas** means a separate movable window. The companion checks the focused Paint window's caption. It removes paths, zoom, resolution and the unsaved edit marker before displaying a name.
-- **Docked tabs** share the main window. On the tested Paint 4.0.3 installation, its native caption stayed generic. The optional `-title-ocr` mode uses Windows PowerShell and local Windows OCR to read a narrow, verified title strip in memory. It requires a visible title bar and Paint in front. It does not save or upload images. OCR can misread names, so try the local probe before sharing them.
+- **Docked tabs** share the main window. On the tested Paint 4.0.3 installation, its native caption stayed generic. The optional `-title-ocr` mode uses Windows PowerShell and local Windows OCR to read a narrow, verified title strip in memory. It requires a visible title bar and Paint in front. It does not save or upload images. New OCR names require two matching foreground polls. A docked name expires after 30 seconds without foreground confirmation. OCR can still misread names.
 - **Manual label** overrides detected names, including when recognition is unavailable or another app has focus. A recognized empty workspace still shows **No active canvas**. A label is public for the duration of the run.
 - The watcher logs local changes at the next poll, usually within two seconds. Discord updates are spaced at least 15 seconds apart on an existing connection, so brief transitions can be skipped. Closing Paint clears the activity on the next process check.
 
@@ -146,7 +181,7 @@ See [known issues and workarounds](https://github.com/Xeliia/csp-discord-presenc
 
 - **No activity** — Check `-check-config`, the application ID, Discord desktop and activity sharing. Run Paint itself. A second watcher exits if one is already running.
 - **Only generic activity** — Try `-preview -title-ocr` with a visible Paint title bar. A blocked or ambiguous reading leaves presence generic. An alias can supply a public label.
-- **History unavailable** — Check that your account can write to `%LOCALAPPDATA%\CSPPresence`, then restart. Avoid editing SQLite files while the watcher runs.
+- **History unavailable** — Brief locks and full-disk errors retry automatically. Time during the pause is excluded. For persistent failures, check that your account can write to `%LOCALAPPDATA%\CSPPresence`, then restart. Avoid editing SQLite files while the watcher runs.
 - **Uninstall** — Run `.\bin\csp-presence.exe -startup remove` from the registered location, stop the watcher with Ctrl+C and remove the application folder. Keep or delete your config and local history separately. Deleting `history.db` and its companion files permanently discards saved time.
 
 ## Development
@@ -158,7 +193,7 @@ go vet ./...
 # Rebuild the checked-in x64 icon resource after changing assets/csp_logo.png
 go generate ./cmd/csp-presence
 
-# Publish a configured ZIP in dist using the project's PUBLIC numeric application ID
+# Build a configured ZIP in dist using the project's PUBLIC numeric application ID
 .\scripts\build-release.ps1 -ApplicationId "<APPLICATION_ID>"
 
 # Or build a package for users who supply their own ID
@@ -174,6 +209,6 @@ go run ./cmd/csp-probe -once -discord-app-id=
 go run ./cmd/csp-probe -title-ocr -duration 30s -discord-app-id=
 ```
 
-The release script also accepts the public ID through `CSP_RELEASE_APP_ID`. Anyone with the executable can read it. Never pass a bot token, client secret or account credentials. The build and measurement commands do not publish a Discord status.
+The release script writes a SHA-256 checksum next to the ZIP. Compare it with `Get-FileHash -Algorithm SHA256 .\dist\csp-presence-windows-amd64.zip`. It also accepts the public ID through `CSP_RELEASE_APP_ID`. Anyone with the executable can read it. Never pass a bot token, client secret or account credentials. The build and measurement commands do not publish a Discord status.
 
 The diagnostic probe prints window captions and optional OCR text that can contain private names. The watcher's `-preview` mode prints state changes without document names. See the [project docs](https://github.com/Xeliia/csp-discord-presence/tree/main/.docs) and [Phase 5 verification log](https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/phase-5-release.md).

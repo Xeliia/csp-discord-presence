@@ -1,5 +1,7 @@
 # Phase 4 — Project time and recovery
 
+This phase log records the original implementation. See the [reliability and privacy follow-up](quality-of-life.md) for current project identity, history controls and retry behavior.
+
 Implemented on Windows x64 on 2026-12-17. The companion remains a resident console watcher. Start it once and leave it running across Paint launches. Stop it with Ctrl+C to finish the current session and clear Discord presence.
 
 ## Local history and Discord

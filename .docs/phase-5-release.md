@@ -29,6 +29,8 @@ The build script creates an unsigned, CGO-disabled Windows amd64 executable and 
 
 ### Pre-Phase 6 changes
 
+The [reliability and privacy follow-up](quality-of-life.md) adds a SHA-256 sidecar alongside the ZIP, private session history, project assignment and automatic storage retries. Its verification log supplements the original matrix below.
+
 - Supply the public numeric ID via `-ApplicationId` or `CSP_RELEASE_APP_ID`. The script checks the packaged fallback with the runtime environment override cleared. To reproduce the original blank-ID package, pass `-Unconfigured`. Existing config overrides still work. Never include secrets.
 - The checked-in `cmd/csp-presence/rsrc_windows_amd64.syso` contains 16, 32, 48, 64 and 256 pixel icons compiled from `assets/csp_logo.png`. Run `go generate ./cmd/csp-presence` after replacing the logo. The pinned go-winres tool runs only during regeneration. The shell extracted a 32 pixel icon from the packaged executable and regeneration produced identical bytes.
 - Validation passed with an empty profile and no environment ID. The unconfigured package rejected the missing ID as expected. The configured package passed `-check-config` and preview. Neither test posted to Discord. Both versions passed archive checks during development. A live test on a different Discord account remains open.
