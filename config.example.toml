@@ -1,17 +1,25 @@
+# Copy to %APPDATA%\CSPPresence\config.toml or pass -config <path>.
 [general]
+# Apply this setting explicitly with -startup apply from your permanent exe.
 start_with_windows = false
 exit_when_csp_closes = false
 log_level = "info"
+# Opt in to local title-strip recognition for docked tabs.
+title_ocr = false
 
 [process]
 executable_names = ["CLIPStudioPaint.exe"]
 
 [discord]
+# Set false for local tracking without Discord.
 enabled = true
 application_id = ""
-show_document_name = true
+show_document_name = false
 show_canvas_dimensions = true
-show_project_time = true
+show_project_time = false
+# Optional Developer Portal asset keys. Empty keys give text-only presence.
+csp_logo_asset_key = ""
+csp_workspace_asset_key = ""
 
 [activity]
 idle_threshold_minutes = 5
@@ -19,6 +27,8 @@ monitor_interval_seconds = 2
 dormant_interval_seconds = 5
 
 [tracking]
+# Save project names and time locally in %LOCALAPPDATA%\CSPPresence\history.db.
+enabled = true
 count_background_time = false
 count_idle_time = false
 track_unsaved_documents = false
