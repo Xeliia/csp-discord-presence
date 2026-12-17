@@ -12,6 +12,35 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func TestEditStar(t *testing.T) {
+	star := []string{"..#..", "#####", ".###.", ".#.#."}
+	for _, tc := range []struct {
+		name            string
+		glyph           []string
+		gap             int
+		duplicate, want bool
+	}{
+		{"raised star", star, 4, false, true},
+		{"inside word", star, 1, false, false},
+		{"ambiguous", star, 4, true, false},
+		{"apostrophe", []string{".##..", ".##..", ".#..."}, 4, false, false},
+		{"degree", []string{".###.", "#...#", "#...#", ".###."}, 4, false, false},
+	} {
+		left, right := editStar(0, 240, 0, 12, func(x, y int) bool {
+			if x == 0 || x == 25+tc.gap || x == 239 {
+				return true
+			}
+			if tc.duplicate && x >= 60 {
+				x -= 40
+			}
+			return x >= 20 && x < 25 && y < len(tc.glyph) && tc.glyph[y][x-20] == '#'
+		})
+		if tc.want && (left != 20 || right != 25) || !tc.want && (left != 0 || right != 0) {
+			t.Error(tc.name, left, right)
+		}
+	}
+}
+
 func TestOCRBackoff(t *testing.T) {
 	var r TitleReader
 	start := time.Now()
@@ -41,6 +70,8 @@ func BenchmarkSyntheticOCR(b *testing.B) {
 		{24, 15, "White", "Black", "Probe (2160 x 3840px 600dpi 34.7%) - CLIP STUDIO PAINT PRO", "Probe"},
 		{36, 22, "Black", "White", "Probe (2160 x 3840px 600dpi 34.7%) - CLIP STUDIO PAINT PRO", "Probe"},
 		{22, 12, "White", "DarkSlateGray", "Study-final(01-02-03)* (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO", "Study-final(01-02-03)"},
+		{22, 12, "White", "DarkSlateGray", "Study-final(01-02-03) (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO", "Study-final(01-02-03)"},
+		{22, 12, "White", "DarkSlateGray", "abc-hhhhh(03-12-25)* (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO", "abc-hhhhh(03-12-25)"},
 	} {
 		b.Run(fmt.Sprintf("%dpx", tc.height), func(b *testing.B) {
 			sys, err := windows.GetSystemDirectory()
@@ -84,9 +115,6 @@ $bitmap.UnlockBits($bits)
 				want := parseCaption(tc.title)
 				if (w != 0 || h != 0) && (w != want.Width || h != want.Height) {
 					b.Fatalf("incorrect size from synthetic OCR %q", result)
-				}
-				if tc.height == 22 && got.CanvasOnly && got.Name == "" {
-					continue
 				}
 				if got.Name != tc.name || got.Width != 0 || got.Height != 0 {
 					b.Fatalf("unconfirmed synthetic OCR output %q", result)

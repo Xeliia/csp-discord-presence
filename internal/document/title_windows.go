@@ -203,6 +203,66 @@ func readCaptionStrip(w monitor.Window) ([]byte, int, int) {
 	return raw, width, height
 }
 
+// Windows OCR can discard an entire filename ending in ")*". Look for the
+// isolated edit star before the gap leading to the size block. Require a
+// short, raised glyph with a central stem, crossbar and two lower branches.
+// Ambiguous shapes must leave the original strip alone.
+func editStar(lo, hi, top, bottom int, ink func(int, int) bool) (int, int) {
+	height := bottom - top
+	start, end := 0, 0
+	for x := lo; x < hi; {
+		left := x
+		y0, y1 := bottom, top
+		for x < hi {
+			blank := true
+			for y := top; y < bottom; y++ {
+				if ink(x, y) {
+					y0, y1 = min(y0, y), max(y1, y+1)
+					blank = false
+				}
+			}
+			x++
+			if blank {
+				break
+			}
+		}
+		right := x - 1
+		w, h := right-left, y1-y0
+		if left == lo || w < 3 || h < 3 || w > height*2/3 || h > height/2 || y1 > top+height/2 || hi-right < height*10 {
+			continue
+		}
+		// Require a word gap on the right, not just a gap between letters.
+		gap := true
+		for col := right; col < right+max(2, height/4); col++ {
+			for row := top; row < bottom; row++ {
+				if ink(col, row) {
+					gap = false
+				}
+			}
+		}
+		mid := left + w/2
+		if !gap || !ink(mid, y0) || ink(left, y0) || ink(right-1, y0) {
+			continue
+		}
+		bar, fork := false, false
+		for y := y0 + 1; y < y1; y++ {
+			if ink(left, y) && ink(right-1, y) && ink(mid, y) {
+				bar = true
+			}
+			if bar && !ink(mid, y) && ink(mid-1, y) && ink(mid+1, y) {
+				fork = true
+			}
+		}
+		if fork {
+			if end != 0 {
+				return 0, 0
+			}
+			start, end = left, right
+		}
+	}
+	return start, end
+}
+
 // Boost contrast on dark and light themes, with padding for edge glyphs.
 func enlarge(raw []byte, width, height int) []byte {
 	// Repeat the same strip at three text sizes for a single OCR pass.
@@ -210,15 +270,29 @@ func enlarge(raw []byte, width, height int) []byte {
 	gray := func(i int) int { return (int(raw[i]) + 2*int(raw[i+1]) + int(raw[i+2])) / 4 }
 	bg := gray((width-1)*4 + height/2*width*4)
 	lo, hi := width, 0
+	top, bottom := height, 0
 	for i := 0; i < width*height; i++ {
 		v := gray(i*4) - bg
 		if v > 50 || v < -50 {
 			lo = min(lo, i%width)
 			hi = max(hi, i%width+1)
+			top, bottom = min(top, i/width), max(bottom, i/width+1)
 		}
 	}
 	if lo >= hi || lo == 0 || hi == width {
 		return nil
+	}
+	left, right := editStar(lo, hi, top, bottom, func(x, y int) bool {
+		d := gray((y*width+x)*4) - bg
+		return d > 50 || d < -50
+	})
+	if right != 0 {
+		for y := top; y < bottom; y++ {
+			for x := left; x < right; x++ {
+				i := (y*width + x) * 4
+				raw[i], raw[i+1], raw[i+2] = byte(bg), byte(bg), byte(bg)
+			}
+		}
 	}
 	w, h := (hi-lo)*5+2*pad, height*12+pad*6
 	buf := bytes.Repeat([]byte{255}, 8+w*h*4)
