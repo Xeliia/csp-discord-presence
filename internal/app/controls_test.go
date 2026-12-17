@@ -15,6 +15,44 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 )
 
+func TestDockedPresenceWithoutProjectName(t *testing.T) {
+	const suffix = "(3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO"
+	w := monitor.Window{PID: 8, HWND: 42, ClassName: "742DEA58-ED6B-4402-BC11-20DFC6D08040", Title: "CLIP STUDIO PAINT", Foreground: true}
+	snap := monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}}
+	sampler := Sampler{
+		Windows: func() (monitor.Snapshot, error) { return snap, nil },
+		Idle:    func() (time.Duration, error) { return 0, nil },
+		Documents: document.Resolver{Detector: document.WindowDetector{ReadTitle: func(monitor.Window) string {
+			return "Private " + suffix + "\n" + suffix
+		}}},
+	}
+	p := new(fakePresence)
+	r := Runner{
+		Log: slog.New(slog.DiscardHandler), Controls: NewControls(true, true),
+		Observe: sampler.Observe, Tracker: &tracker.Tracker{},
+		Presenter: discord.Presenter{ShowName: true, ShowProjectTime: true},
+		Publish:   func(a discord.Activity) (Presence, error) { return p, p.Update(a) },
+	}
+	start := time.Now()
+	pollAt(&r, start)
+	if len(p.updates) != 0 || r.state != monitor.StateUnknown {
+		t.Fatal("published before confirming the canvas")
+	}
+	pollAt(&r, start.Add(2*time.Second))
+	pollAt(&r, start.Add(4*time.Second))
+	if len(p.updates) != 1 || p.updates[0] != (discord.Activity{Details: "Currently Drawing", Start: start.Unix() + 2}) {
+		t.Fatal("wrong first activity", p.updates)
+	}
+	if s := r.Controls.Snapshot(); !s.CanvasOnly || s.DrawingElapsed != 2*time.Second || s.Progress.ID != 0 {
+		t.Fatal("incorrect anonymous timer or project", s)
+	}
+	snap.Focus, snap.Windows[0].Foreground = monitor.FocusOther, false
+	pollAt(&r, start.Add(18*time.Second))
+	if len(p.updates) != 2 || p.updates[1] != (discord.Activity{Details: "In Clip Studio Paint", State: "Canvas open"}) {
+		t.Fatal("expected background without clock or name", p.updates)
+	}
+}
+
 func TestHideAndPause(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.db")
 	store, err := storage.Open(path)

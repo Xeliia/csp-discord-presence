@@ -2,6 +2,7 @@ package app
 
 import (
 	"sync"
+	"time"
 
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
@@ -16,6 +17,8 @@ type Status struct {
 	Connected, ClearFailed        bool
 	TrackingUnavailable, Retrying bool
 	Progress                      storage.Progress
+	DrawingElapsed                time.Duration
+	CanvasOnly                    bool
 }
 
 // Controls bridges the Windows message thread and the watcher. Only the
@@ -63,6 +66,11 @@ func (r *Runner) report() {
 	defer c.mu.Unlock()
 	s := &c.status
 	s.State = r.state
+	s.CanvasOnly = r.state == monitor.StateDrawing && r.canvas.name == ""
+	s.DrawingElapsed = 0
+	if !r.drawingSince.IsZero() {
+		s.DrawingElapsed = max(0, r.lastPoll.Sub(r.drawingSince))
+	}
 	s.Connected = r.current != nil
 	s.ClearFailed = r.clearFailed
 	s.TrackingUnavailable = s.Tracking && r.Tracker == nil

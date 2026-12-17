@@ -12,6 +12,14 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 )
 
+func TestCanvasOnlyTimer(t *testing.T) {
+	s := app.Status{State: monitor.StateDrawing, CanvasOnly: true, Tracking: true, DrawingElapsed: 65 * time.Second}
+	items := menu(s, storage.Day{}, nil)
+	if !strings.Contains(items[0].label, "Drawing  ·  1m5s") || !slices.Contains(items, item{label: "Name unreadable · project time not saved"}) {
+		t.Fatal(items)
+	}
+}
+
 func TestMenuStatus(t *testing.T) {
 	d := storage.Day{Duration: time.Hour + time.Second + time.Millisecond, Projects: 1, Sessions: 3}
 	s := app.Status{Tracking: true, Discord: true, Hidden: true, Paused: true, State: monitor.StateDrawing}

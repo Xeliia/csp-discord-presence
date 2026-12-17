@@ -98,6 +98,28 @@ func TestDockedCanvas(t *testing.T) {
 	}
 }
 
+func TestDockedTitleWithoutReliableName(t *testing.T) {
+	const meta = "(3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO"
+	const misread = "13500 x 4SOOpx 6D0dpi 19.7%) - CLIP STUDIO PAINT PRO"
+	for _, lines := range []string{
+		meta + "\n" + misread,
+		"x 4SDOpx 6D0dpi 19.7%) - CLIP STUDIO PAINT PRO\n" + misread,
+		"Study " + meta + "\n" + meta,
+		"A " + meta + "\nB " + meta + "\nA " + meta,
+	} {
+		if got := parseRecognized(lines); got != (Result{CanvasOnly: true, Source: "ocr"}) {
+			t.Fatal("expected canvas without name or dimensions", got)
+		}
+	}
+	for _, bad := range []string{meta, meta + "\n" + workspace, "19.7%) - " + workspace + "\n" + meta,
+		strings.Repeat(strings.Replace(meta, "px", "", 1)+"\n", 3),
+		strings.Repeat(strings.Replace(meta, "PAINT", "OTHER", 1)+"\n", 3)} {
+		if got := parseRecognized(bad); got != (Result{}) {
+			t.Fatal("insufficient evidence", got)
+		}
+	}
+}
+
 func TestCaptionBand(t *testing.T) {
 	for _, height := range []int{18, 24, 30, 36, 42} {
 		_, top, _, h, ok := captionBand(-1920, -8, 0, func(x, y int) bool { return y >= 0 && y < height })

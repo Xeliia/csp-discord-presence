@@ -12,13 +12,12 @@ const dockedLifetime = 30 * time.Second
 // A display name alone cannot distinguish two separate floating canvases.
 type Selection struct {
 	Result
-	PID     uint32
-	HWND    uintptr
-	unnamed bool
+	PID  uint32
+	HWND uintptr
 }
 
 func (s Selection) HasCanvas() bool {
-	return s.Name != "" || s.unnamed
+	return s.Name != "" || s.CanvasOnly
 }
 
 // Resolver follows a known canvas into the background without running OCR
@@ -34,6 +33,9 @@ type Resolver struct {
 func (r *Resolver) Resolve(s monitor.Snapshot) Selection {
 	return r.resolveAt(s, time.Now())
 }
+
+// Pending reports a candidate waiting for its second foreground poll.
+func (r *Resolver) Pending() bool { return r.pending.HasCanvas() }
 
 func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
 	pending := r.pending
@@ -56,9 +58,9 @@ func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
 		r.last = Selection{}
 	case s.Focus == monitor.FocusPaint:
 		next := r.focused(s.Windows)
-		// A new OCR name needs two consecutive foreground polls on the same
+		// A new OCR canvas needs two consecutive foreground polls on the same
 		// Paint process and window. Never show the previous tab while waiting.
-		if next.Source == "ocr" && next.Name != "" && next != r.last && next != pending {
+		if next.Source == "ocr" && next.HasCanvas() && next != r.last && next != pending {
 			r.pending = next
 			r.confirmedAt = now
 			r.last = Selection{}
@@ -80,7 +82,7 @@ func (r *Resolver) focused(windows []monitor.Window) Selection {
 	for _, w := range windows {
 		if w.Foreground && w.Parent == 0 && !w.Minimized {
 			doc := r.Detector.Detect(windows)
-			if doc.Name != "" || doc.Workspace {
+			if doc.Name != "" || doc.Workspace || doc.CanvasOnly {
 				return Selection{Result: doc, PID: w.PID, HWND: w.HWND}
 			}
 			break
@@ -114,10 +116,10 @@ func (r *Resolver) background(windows []monitor.Window) Selection {
 			}
 		}
 	}
-	if hasFloating && docked.Name == "" {
+	if hasFloating && !docked.HasCanvas() {
 		// For example, at startup we can verify there is a canvas, but
 		// cannot say which one was active before the watcher started.
-		return Selection{unnamed: true}
+		return Selection{Result: Result{CanvasOnly: true}}
 	}
 	return docked
 }

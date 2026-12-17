@@ -77,7 +77,7 @@ func (r *TitleReader) Read(w monitor.Window) string {
 		return ""
 	}
 	// A transient OCR failure must not poison the cache until the tab changes.
-	if doc := parseRecognized(text); doc.Name == "" && !doc.Workspace {
+	if doc := parseRecognized(text); doc == (Result{}) {
 		return text
 	}
 	r.last = key
@@ -229,7 +229,13 @@ func enlarge(raw []byte, width, height int) []byte {
 	for _, scale := range []int{3, 4, 5} {
 		for y := 0; y < height*scale; y++ {
 			for x := 0; x < (hi-lo)*scale; x++ {
-				v := gray((y/scale*width+lo+x/scale)*4) - bg
+				// Interpolate the tiny title glyphs before boosting contrast.
+				i := (y/scale*width + lo + x/scale) * 4
+				j := min(height-1, y/scale+1)*width*4 + (lo+x/scale)*4
+				dx, dy := x%scale, y%scale
+				top := (scale-dx)*gray(i) + dx*gray(i+4)
+				bottom := (scale-dx)*gray(j) + dx*gray(j+4)
+				v := ((scale-dy)*top+dy*bottom)/(scale*scale) - bg
 				if v < 0 {
 					v = -v
 				}

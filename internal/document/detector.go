@@ -24,6 +24,7 @@ type Result struct {
 	Width, Height int
 	Source        string
 	Workspace     bool
+	CanvasOnly    bool // Title confirms a canvas but no reliable project identity.
 }
 
 type Detector interface {
@@ -86,6 +87,11 @@ func ValidLabel(s string) bool {
 // of a canvas, and require agreement on the display name at multiple scales.
 var recognized = regexp.MustCompile(`(?i)^(.+?)\s*\(\s*[0-9]{1,6}\s*[x×]\s*[[:alnum:]]{1,8}\s*px\s*[^()]{1,40}%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
 
+// Windows OCR can drop everything through the width, or read the opening
+// parenthesis as a digit. Require Paint's pixel, DPI and zoom fields before
+// accepting a nameless reading. Never extract their values for display.
+var canvasSuffix = regexp.MustCompile(`(?i)[x×]\s*[[:alnum:]]{1,8}\s*px\s*[[:alnum:].,]{1,10}\s*dpi\s*[0-9][0-9.,]{0,7}\s*%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
+
 func parseRecognized(lines string) Result {
 	parts := strings.Split(strings.TrimSpace(lines), "\n")
 	if len(parts) == 3 {
@@ -96,21 +102,30 @@ func parseRecognized(lines string) Result {
 		}
 	}
 	var name string
-	matches := 0
+	matches, layouts := 0, 0
+	conflict := false
 	for _, line := range parts {
-		m := recognized.FindStringSubmatch(strings.TrimSpace(line))
+		line = strings.TrimSpace(line)
+		if canvasSuffix.MatchString(line) {
+			layouts++
+		}
+		m := recognized.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
 		candidate := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[1]), "*"))
 		if !ValidLabel(candidate) || (matches > 0 && candidate != name) {
-			return Result{}
+			conflict = true
+			continue
 		}
 		name = candidate
 		matches++
 	}
-	if matches < 2 {
-		return Result{}
+	if matches >= 2 && !conflict {
+		return Result{Name: name, Source: "ocr"}
 	}
-	return Result{Name: name, Source: "ocr"}
+	if layouts >= 2 {
+		return Result{CanvasOnly: true, Source: "ocr"}
+	}
+	return Result{}
 }

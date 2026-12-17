@@ -215,6 +215,7 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	}
 	now := clock()
 	previous := r.state
+	firstPaintPoll := r.lastPoll.IsZero() || previous == monitor.StateCSPClosed
 	newPeriod := r.evaluate(now, sample)
 	retrying := !r.historyRetryAt.IsZero()
 	total := r.track(now, sample, newPeriod)
@@ -275,6 +276,11 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		return active
 	}
 	if observeErr != nil || now.Before(r.retryAt) {
+		return active
+	}
+	// Give a new OCR candidate one poll to settle before starting Discord's
+	// 15-second cooldown with a generic activity. Never delay indefinitely.
+	if firstPaintPoll && sample.Pending {
 		return active
 	}
 	p, err := r.Publish(want)

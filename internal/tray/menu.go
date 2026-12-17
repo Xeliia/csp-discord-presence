@@ -33,7 +33,10 @@ func activity(s app.Status) string {
 	case s.State == monitor.StateBackground:
 		return "In background"
 	case s.State == monitor.StateDrawing:
-		return "Drawing"
+		if s.Hidden {
+			return "Drawing"
+		}
+		return "Drawing  ·  " + s.DrawingElapsed.Truncate(time.Second).String()
 	case s.State == monitor.StateIdle:
 		return "Idle"
 	default:
@@ -82,6 +85,9 @@ func menu(s app.Status, day storage.Day, readErr error) []item {
 	}
 	if s.Retrying {
 		entries = append(entries, item{label: "History paused · retrying"})
+	}
+	if s.CanvasOnly && s.Tracking && !s.Paused && !s.TrackingUnavailable {
+		entries = append(entries, item{label: "Name unreadable · project time not saved"})
 	}
 	entries = append(entries, item{})
 	if s.Discord {

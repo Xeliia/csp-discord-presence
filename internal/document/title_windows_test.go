@@ -31,12 +31,17 @@ func TestOCRBackoff(t *testing.T) {
 }
 
 // Run explicitly with -bench BenchmarkSyntheticOCR -benchtime=1x.
-// The two fixtures are rendered in memory. This never reads a real window.
+// The fixtures are rendered in memory. This never reads a real window.
 func BenchmarkSyntheticOCR(b *testing.B) {
 	for _, tc := range []struct {
-		height     int
-		ink, paper string
-	}{{24, "White", "Black"}, {36, "Black", "White"}} {
+		height, fontSize int
+		ink, paper       string
+		title, name      string
+	}{
+		{24, 15, "White", "Black", "Probe (2160 x 3840px 600dpi 34.7%) - CLIP STUDIO PAINT PRO", "Probe"},
+		{36, 22, "Black", "White", "Probe (2160 x 3840px 600dpi 34.7%) - CLIP STUDIO PAINT PRO", "Probe"},
+		{22, 12, "White", "DarkSlateGray", "Study-final(01-02-03)* (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO", "Study-final(01-02-03)"},
+	} {
 		b.Run(fmt.Sprintf("%dpx", tc.height), func(b *testing.B) {
 			sys, err := windows.GetSystemDirectory()
 			if err != nil {
@@ -49,15 +54,15 @@ $bitmap=[Drawing.Bitmap]::new(960,$h)
 $g=[Drawing.Graphics]::FromImage($bitmap)
 $g.Clear([Drawing.Color]::%s)
 $g.TextRenderingHint=[Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-$font=[Drawing.Font]::new("Segoe UI", [single]($h*0.62), [Drawing.GraphicsUnit]::Pixel)
-$g.DrawString("Probe (2160 x 3840px 600dpi 34.7%%) - CLIP STUDIO PAINT PRO", $font, [Drawing.Brushes]::%s, 30, 0)
+$font=[Drawing.Font]::new("Segoe UI", [single]%d, [Drawing.GraphicsUnit]::Pixel)
+$g.DrawString("%s", $font, [Drawing.Brushes]::%s, 30, 0)
 $g.Dispose()
 $bits=$bitmap.LockBits([Drawing.Rectangle]::new(0,0,960,$h),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $bytes=[byte[]]::new(960*$h*4)
 [Runtime.InteropServices.Marshal]::Copy($bits.Scan0,$bytes,0,$bytes.Length)
 $bitmap.UnlockBits($bits)
 [Console]::OpenStandardOutput().Write($bytes,0,$bytes.Length)
-`, tc.height, tc.paper, tc.ink)
+`, tc.height, tc.paper, tc.fontSize, tc.title, tc.ink)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, filepath.Join(sys, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script)
@@ -73,7 +78,11 @@ $bitmap.UnlockBits($bits)
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				result := recognize(strip)
-				if got := parseRecognized(result); got.Name != "Probe" || got.Width != 0 || got.Height != 0 {
+				got := parseRecognized(result)
+				if tc.height == 22 && got == (Result{Source: "ocr", CanvasOnly: true}) {
+					continue
+				}
+				if got.Name != tc.name || got.Width != 0 || got.Height != 0 {
 					b.Fatalf("unconfirmed synthetic OCR output %q", result)
 				}
 			}

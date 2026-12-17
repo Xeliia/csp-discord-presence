@@ -10,6 +10,7 @@ import (
 type Sample struct {
 	Observation monitor.Observation
 	Canvas      document.Selection
+	Pending     bool
 }
 
 // Sampler combines local readings without using public project labels as
@@ -38,5 +39,5 @@ func (s *Sampler) Observe() (Sample, error) {
 		// Zero on failure must not be interpreted as fresh user input.
 		obs.Inconclusive = err != nil
 	}
-	return Sample{Observation: obs, Canvas: canvas}, nil
+	return Sample{Observation: obs, Canvas: canvas, Pending: s.Documents.Pending()}, nil
 }
