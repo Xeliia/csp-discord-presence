@@ -24,8 +24,9 @@ type Result struct {
 	Width, Height int
 	Source        string
 	Workspace     bool
-	CanvasOnly    bool   // Title confirms a canvas but no reliable project identity.
-	dockedSize    [2]int // Cross-checked OCR, never used for identity or storage.
+	CanvasOnly    bool     // Title confirms a canvas but no reliable project identity.
+	WorkTime      WorkTime // Populated after resolution, never part of project identity.
+	dockedSize    [2]int   // Cross-checked OCR, never used for identity or storage.
 }
 
 // Dimensions keeps a single OCR reading out of public activity. The native

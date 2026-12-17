@@ -163,7 +163,10 @@ func readCaptionStrip(w monitor.Window) ([]byte, int, int) {
 	if current, ok := bounds(w); !ok || current != rect {
 		return nil, 0, 0
 	}
+	return readWindowStrip(w, rect, x, y, width, height)
+}
 
+func readWindowStrip(w monitor.Window, rect windows.Rect, x, y, width, height int) ([]byte, int, int) {
 	src, _, _ := getDC.Call(w.HWND)
 	if src == 0 {
 		return nil, 0, 0
