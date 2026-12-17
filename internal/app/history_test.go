@@ -85,7 +85,9 @@ func TestPublicDrawingWithPrivateHistory(t *testing.T) {
 	}
 	defer store.Close()
 	w := monitor.Window{PID: 8, HWND: 42, ClassName: "742DEA58-ED6B-4402-BC11-20DFC6D08040", Title: "CLIP STUDIO PAINT", Foreground: true}
-	const title = "Study* (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO"
+	const name = "Study-final(01-02-03)"
+	const metadata = " (3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO"
+	title := name + "*" + metadata
 	sampler := Sampler{
 		Windows: func() (monitor.Snapshot, error) {
 			return monitor.Snapshot{Running: true, Focus: monitor.FocusPaint, Windows: []monitor.Window{w}}, nil
@@ -97,7 +99,7 @@ func TestPublicDrawingWithPrivateHistory(t *testing.T) {
 	start := time.Unix(10000, 0)
 	// Seed one earlier private session, then draw on the same docked canvas.
 	for _, d := range []time.Duration{-2 * time.Hour, -time.Hour - 30*time.Minute} {
-		if _, err := tr.Record(start.Add(d), document.Result{Name: "Study"}, false); err != nil {
+		if _, err := tr.Record(start.Add(d), document.Result{Name: name}, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -107,13 +109,19 @@ func TestPublicDrawingWithPrivateHistory(t *testing.T) {
 	p := new(fakePresence)
 	r := Runner{
 		Log: slog.New(slog.DiscardHandler), Observe: sampler.Observe, Tracker: tr,
+		Controls:  NewControls(true, true),
 		Presenter: discord.Presenter{ShowName: true, ShowDockedDimensions: true, ShowProjectTime: true},
 		Publish:   func(a discord.Activity) (Presence, error) { return p, p.Update(a) },
 	}
 	pollAt(&r, start)
 	pollAt(&r, start.Add(2*time.Second))
+	// Saving the edited canvas must preserve both timers and the project key.
+	title = name + metadata
 	pollAt(&r, start.Add(4*time.Second))
-	want := discord.Activity{Details: "Drawing: Study", State: "3500 × 4500 px · Total: 30m", Start: start.Unix() + 2}
+	if got := r.Controls.Snapshot(); !got.ProjectTracked || got.DrawingElapsed != 2*time.Second || got.ProjectTotal != 30*time.Minute+2*time.Second {
+		t.Fatal("tray after save", got)
+	}
+	want := discord.Activity{Details: "Drawing: " + name, State: "3500 × 4500 px · Total: 30m", Start: start.Unix() + 2}
 	if len(p.updates) != 1 || p.updates[0] != want {
 		t.Fatal(p.updates)
 	}

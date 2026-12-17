@@ -14,6 +14,7 @@ import (
 
 func TestEditStar(t *testing.T) {
 	star := []string{"..#..", "#####", ".###.", ".#.#."}
+	narrow := []string{".#..", "####", ".#..", "#.#."}
 	for _, tc := range []struct {
 		name            string
 		glyph           []string
@@ -21,21 +22,27 @@ func TestEditStar(t *testing.T) {
 		duplicate, want bool
 	}{
 		{"raised star", star, 4, false, true},
+		{"left center stem", narrow, 4, false, true},
+		{"right center stem", []string{"..#.", "####", "..#.", ".#.#"}, 4, false, true},
+		{"misaligned fork", []string{".#..", "####", ".#..", ".#.#"}, 4, false, false},
+		{"narrow inside word", narrow, 1, false, false},
+		{"ambiguous narrow stars", narrow, 4, true, false},
 		{"inside word", star, 1, false, false},
 		{"ambiguous", star, 4, true, false},
 		{"apostrophe", []string{".##..", ".##..", ".#..."}, 4, false, false},
 		{"degree", []string{".###.", "#...#", "#...#", ".###."}, 4, false, false},
 	} {
+		end := 20 + len(tc.glyph[0])
 		left, right := editStar(0, 240, 0, 12, func(x, y int) bool {
-			if x == 0 || x == 25+tc.gap || x == 239 {
+			if x == 0 || x == end+tc.gap || x == 239 {
 				return true
 			}
 			if tc.duplicate && x >= 60 {
 				x -= 40
 			}
-			return x >= 20 && x < 25 && y < len(tc.glyph) && tc.glyph[y][x-20] == '#'
+			return x >= 20 && x < end && y < len(tc.glyph) && tc.glyph[y][x-20] == '#'
 		})
-		if tc.want && (left != 20 || right != 25) || !tc.want && (left != 0 || right != 0) {
+		if tc.want && (left != 20 || right != end) || !tc.want && (left != 0 || right != 0) {
 			t.Error(tc.name, left, right)
 		}
 	}

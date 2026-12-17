@@ -241,6 +241,11 @@ func editStar(lo, hi, top, bottom int, ink func(int, int) bool) (int, int) {
 			}
 		}
 		mid := left + w/2
+		// An antialiased crossbar can be an even number of pixels wide.
+		// Follow the raised stem on either center column down to the fork.
+		if w%2 == 0 && !ink(mid, y0) {
+			mid--
+		}
 		if !gap || !ink(mid, y0) || ink(left, y0) || ink(right-1, y0) {
 			continue
 		}
