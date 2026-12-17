@@ -25,15 +25,20 @@ type Presence interface {
 }
 
 type Runner struct {
-	Log           *slog.Logger
-	Observe       func() (Sample, error)
-	IdleThreshold time.Duration
-	Presenter     discord.Presenter
-	Publish       func(discord.Activity) (Presence, error)
-	Preview       bool
-	Tracker       *tracker.Tracker
+	Log                        *slog.Logger
+	Observe                    func() (Sample, error)
+	IdleThreshold              time.Duration
+	PollInterval               time.Duration
+	DormantInterval            time.Duration
+	ExitOnClose                bool
+	CountBackground, CountIdle bool
+	Presenter                  discord.Presenter
+	Publish                    func(discord.Activity) (Presence, error)
+	Preview                    bool
+	Tracker                    *tracker.Tracker
 
 	current      Presence
+	seenPaint    bool
 	retryAt      time.Time
 	backoff      time.Duration
 	lastPoll     time.Time
@@ -55,12 +60,22 @@ func (r *Runner) Run(ctx context.Context) {
 	defer r.stopTracking()
 	for ctx.Err() == nil {
 		delay := r.poll(time.Now)
+		if r.ExitOnClose && r.seenPaint && r.state == monitor.StateCSPClosed {
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(delay):
 		}
 	}
+}
+
+func (r *Runner) activeDelay() time.Duration {
+	if r.PollInterval > 0 {
+		return r.PollInterval
+	}
+	return activeInterval
 }
 
 // Evaluate every local sample independently of Discord availability and rate
@@ -74,7 +89,7 @@ func (r *Runner) evaluate(now time.Time, s Sample) bool {
 	key := canvasKey{s.Canvas.PID, s.Canvas.HWND, s.Canvas.Name}
 	// A Discord timestamp is a wall-clock instant. Restart it after a long
 	// gap, even on machines whose monotonic clock stops during sleep.
-	interrupted := r.drawingSince.IsZero() || key != r.canvas || !tracker.Continuous(r.lastPoll, now, activeInterval)
+	interrupted := state != r.state || key != r.canvas || !tracker.Continuous(r.lastPoll, now, r.activeDelay())
 	newDrawing := state == monitor.StateDrawing && interrupted
 	if newDrawing {
 		r.drawingSince = now
@@ -89,7 +104,7 @@ func (r *Runner) evaluate(now time.Time, s Sample) bool {
 		r.Log.Info("activity changed", "state", label)
 	}
 	r.state, r.canvas, r.lastPoll = state, key, now
-	return newDrawing
+	return interrupted
 }
 
 func (r *Runner) stopTracking() {
@@ -101,20 +116,28 @@ func (r *Runner) stopTracking() {
 }
 
 func (r *Runner) poll(clock func() time.Time) time.Duration {
+	active := r.activeDelay()
+	dormant := r.DormantInterval
+	if dormant <= 0 {
+		dormant = dormantInterval
+	}
 	sample, observeErr := r.Observe()
 	if observeErr != nil {
 		// Avoid starting a new activity or keeping a stale drawing timer
 		// running through repeated snapshot failures.
 		r.Log.Warn("cannot check Paint", "error", observeErr)
 		sample = Sample{Observation: monitor.Observation{CSPRunning: true, Inconclusive: true}}
+	} else if sample.Observation.CSPRunning {
+		r.seenPaint = true
 	}
 	now := clock()
-	newDrawing := r.evaluate(now, sample)
+	newPeriod := r.evaluate(now, sample)
 	var total time.Duration
 	if !r.Preview && r.Tracker != nil {
 		var err error
-		if r.state == monitor.StateDrawing {
-			total, err = r.Tracker.Draw(now, sample.Canvas.Result, newDrawing)
+		if r.state == monitor.StateDrawing || (r.CountIdle && r.state == monitor.StateIdle) ||
+			(r.CountBackground && r.state == monitor.StateBackground) {
+			total, err = r.Tracker.Record(now, sample.Canvas.Result, newPeriod)
 		} else {
 			err = r.Tracker.Stop()
 		}
@@ -125,16 +148,16 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 		}
 	}
 	if observeErr != nil && r.current == nil {
-		return dormantInterval
+		return dormant
 	}
 	if r.state == monitor.StateCSPClosed {
 		r.clear()
 		r.retryAt = time.Time{}
 		r.backoff = 0
-		return dormantInterval
+		return dormant
 	}
-	if r.Preview {
-		return activeInterval
+	if r.Preview || r.Publish == nil {
+		return active
 	}
 
 	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, total)
@@ -146,7 +169,7 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 	}
 	if r.current != nil {
 		if !r.Presenter.Due(now, want) {
-			return activeInterval
+			return active
 		}
 		if err := r.current.Update(want); err != nil {
 			r.clear()
@@ -154,22 +177,22 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 		} else {
 			r.Presenter.Sent(clock(), want)
 		}
-		return activeInterval
+		return active
 	}
 	if observeErr != nil || now.Before(r.retryAt) {
-		return activeInterval
+		return active
 	}
 	p, err := r.Publish(want)
 	if err != nil {
 		r.retry(clock(), err)
-		return activeInterval
+		return active
 	}
 	r.current = p
 	r.Presenter.Sent(clock(), want)
 	r.backoff = 0
 	r.retryAt = time.Time{}
 	r.Log.Info("Discord presence active")
-	return activeInterval
+	return active
 }
 
 func (r *Runner) retry(now time.Time, err error) {

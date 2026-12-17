@@ -16,8 +16,9 @@ type History interface {
 }
 
 type Tracker struct {
-	History      History
-	TrackUnsaved bool
+	History            History
+	TrackUnsaved       bool
+	CheckpointInterval time.Duration
 
 	session        storage.Session
 	key            string
@@ -47,9 +48,9 @@ func project(doc document.Result, trackUnsaved bool) storage.Project {
 	return p
 }
 
-// Draw receives only drawing samples. A new period begins on a canvas change,
-// a gap in polling or a return from any other state.
-func (t *Tracker) Draw(now time.Time, doc document.Result, newPeriod bool) (time.Duration, error) {
+// Record receives samples eligible under the user's tracking policy.
+// A state change, canvas switch or polling gap begins a new period.
+func (t *Tracker) Record(now time.Time, doc document.Result, newPeriod bool) (time.Duration, error) {
 	p := project(doc, t.TrackUnsaved)
 	if newPeriod || p.Key != t.key {
 		if err := t.Stop(); err != nil {
@@ -68,7 +69,11 @@ func (t *Tracker) Draw(now time.Time, doc document.Result, newPeriod bool) (time
 	}
 	t.elapsed += now.Sub(t.last)
 	t.last = now
-	if t.elapsed-t.saved >= time.Minute {
+	interval := t.CheckpointInterval
+	if interval <= 0 {
+		interval = time.Minute
+	}
+	if t.elapsed-t.saved >= interval {
 		if err := t.History.Save(t.session.ID, t.elapsed, t.last, false); err != nil {
 			return 0, err
 		}

@@ -153,6 +153,53 @@ func TestShutdownClearsActivity(t *testing.T) {
 	}
 }
 
+func TestExitOnCloseWaitsForConfirmedPaint(t *testing.T) {
+	for _, preview := range []bool{true, false} {
+		calls := 0
+		p := new(fakePresence)
+		r := Runner{
+			Log: slog.New(slog.DiscardHandler), ExitOnClose: true, Preview: preview,
+			PollInterval: time.Millisecond, DormantInterval: time.Millisecond,
+			Observe: func() (Sample, error) {
+				calls++
+				switch calls {
+				case 1, 3:
+					return Sample{}, errors.New("temporary failure")
+				case 4:
+					return sample(true, document.Result{Name: "Sketch"}), nil
+				default:
+					return Sample{}, nil
+				}
+			},
+			Publish: func(discord.Activity) (Presence, error) { return p, nil },
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		r.Run(ctx)
+		cancel()
+		if calls != 5 || (!preview && p.clears != 1) || (preview && p.clears != 0) {
+			t.Fatal(calls, p.clears)
+		}
+	}
+}
+
+func TestConfiguredPollGap(t *testing.T) {
+	r := Runner{Log: slog.New(slog.DiscardHandler), PollInterval: time.Second, DormantInterval: 7 * time.Second}
+	s := sample(true, document.Result{Name: "Art"})
+	r.Observe = func() (Sample, error) { return s, nil }
+	start := time.Now()
+	if pollAt(&r, start) != time.Second {
+		t.Fatal("active interval")
+	}
+	pollAt(&r, start.Add(4*time.Second))
+	if !r.drawingSince.Equal(start.Add(4 * time.Second)) {
+		t.Fatal("large gap counted")
+	}
+	s = Sample{}
+	if pollAt(&r, start.Add(5*time.Second)) != 7*time.Second {
+		t.Fatal("dormant interval")
+	}
+}
+
 func TestPreviewUsesRealTransitionsWithoutPublishing(t *testing.T) {
 	s := sample(true, document.Result{Name: "Probe"})
 	r := Runner{

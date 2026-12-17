@@ -15,6 +15,45 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 )
 
+func TestOptionalTimePolicies(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s := sample(true, document.Result{Name: "Sketch"})
+	r := Runner{
+		Log:       slog.New(slog.DiscardHandler),
+		Observe:   func() (Sample, error) { return s, nil },
+		Tracker:   &tracker.Tracker{History: store, CheckpointInterval: 2 * time.Second},
+		CountIdle: true, CountBackground: true,
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for i := 0; i < 3; i++ {
+		s.Observation.CSPForeground = i != 2
+		if i > 0 {
+			s.Observation.IdleDuration = DefaultIdleThreshold
+		}
+		start := time.Unix(int64(100+i*4), 0)
+		pollAt(&r, start)
+		pollAt(&r, start.Add(2*time.Second))
+		if r.drawingSince.IsZero() != (i > 0) {
+			t.Fatal("incorrect session timer", i)
+		}
+		var periods, total int
+		err = db.QueryRow("SELECT COUNT(*),SUM(active_seconds) FROM sessions").Scan(&periods, &total)
+		if err != nil || periods != i+1 || total != 2*(i+1) {
+			t.Fatal(periods, total, err)
+		}
+	}
+	r.stopTracking()
+}
+
 func TestHistoryWithoutDiscord(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.db")
 	store, err := storage.Open(path)

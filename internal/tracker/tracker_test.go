@@ -70,7 +70,7 @@ func TestDrawingCheckpoints(t *testing.T) {
 	start := time.Now()
 	doc := document.Result{Name: "Sketch"}
 	for d := time.Duration(0); d <= 62*time.Second; d += 2 * time.Second {
-		total, err := tr.Draw(start.Add(d), doc, d == 0)
+		total, err := tr.Record(start.Add(d), doc, d == 0)
 		if err != nil || total != time.Hour+d {
 			t.Fatal(total, err)
 		}
@@ -78,7 +78,7 @@ func TestDrawingCheckpoints(t *testing.T) {
 	if len(s.saves) != 1 || s.saves[0] != (checkpoint{1, time.Minute, start.Add(time.Minute), false}) {
 		t.Fatal(s.saves)
 	}
-	if total, err := tr.Draw(start.Add(time.Hour), doc, true); err != nil || total != time.Hour {
+	if total, err := tr.Record(start.Add(time.Hour), doc, true); err != nil || total != time.Hour {
 		t.Fatal(total, err)
 	}
 	if len(s.saves) != 2 || s.saves[1] != (checkpoint{1, 62 * time.Second, start.Add(62 * time.Second), true}) {
