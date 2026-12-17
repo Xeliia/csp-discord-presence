@@ -66,6 +66,8 @@ Switch to Paint and open a canvas. The console prints state changes for one minu
 
 For example, draw for 20 minutes, look at references for 5 minutes, then draw for another 10 minutes. The current session timer shows about **10 minutes**. The project gains about **30 minutes** of drawing time.
 
+To check **Currently Drawing**, keep Paint in front and view your profile from another device. Switching to Discord on the same PC puts Paint in the background, so the card can change to **In Clip Studio Paint** with **Canvas open**.
+
 CSP Presence estimates drawing from window focus and recent Windows input. It never records keystrokes, pen strokes or artwork. It checks about every two seconds while Paint is open. Updates on an existing Discord connection are spaced at least 15 seconds apart, so brief changes may stay local.
 
 ### Detect docked tabs
@@ -82,6 +84,8 @@ A **docked** canvas shares the main Paint window with other tabs. Some versions,
 If preview shows `Drawing`, stop it with **Ctrl+C**. Run `.\csp-presence.exe -title-ocr` for normal operation or [save the setting](#save-your-settings) for future launches.
 
 This option uses Windows PowerShell and Windows text recognition (OCR) on a narrow, verified title strip in memory. It never saves or uploads the image. OCR can misread a name. Keep name sharing off for sensitive projects. A docked title expires after 30 seconds away from Paint. Only native window titles supply public dimensions.
+
+**Source builds after v0.1.1** can recognize a canvas even when Windows omits the filename. The tray shows the current drawing timer when you open the menu. If it says **Name unreadable**, Discord can still show **Currently Drawing**. The app skips project history until it can identify the drawing. For reliable project tracking in that case, detach the tab.
 
 ## Run in the system tray
 

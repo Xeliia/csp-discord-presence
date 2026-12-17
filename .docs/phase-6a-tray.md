@@ -18,6 +18,16 @@ The source build now gives the first available connection 250 ms to respond befo
 
 On Windows x64, six repetitions of the stalled and multi-account pipe tests passed. The full Go suite, vet and synthetic title recognition at 24 and 36 pixels passed. A local `-check-discord` completed in 387 ms without sending an activity. This checks the connection only. Verification of a live profile from a second account remains open.
 
+## Docked canvas follow-up after v0.1.1
+
+On 2026-12-18 the Discord card was visible with the generic **In Clip Studio Paint** line. A local check of a 22-pixel verified title strip found three OCR lines. None matched the full project title grammar. Synthetic tests reproduced a missing filename and an opening parenthesis read as a digit.
+
+The source build interpolates small glyphs before contrast adjustment. If the name is missing or inconsistent, two readings of Paint's pixel, DPI, zoom and application suffix can establish an unnamed canvas. Two consecutive focused polls must still agree. Only a reliable name can start a project record. Dimensions still require a native caption. An unidentified switch between two unnamed tabs on the same window can keep the session timer running across tabs.
+
+When the first poll has a pending canvas, the watcher waits one poll before its first publish so the generic fallback won't occupy the 15-second update interval. The tray shows the current drawing period at menu open and explains when an unreadable name prevents project tracking.
+
+**Verification.** Synthetic 22, 24 and 36 pixel Windows OCR fixtures exercise small and regular titles. An isolated watcher test checks the first drawing payload, timestamp, no project record and the background card. For a live check, focus a docked tab with title recognition enabled. After two polls, reopen the tray and look for Drawing. Allow one update interval for an existing Discord connection. Check the card from another device while keeping Paint focused. Switching to Discord on this PC should instead produce Canvas open. Live confirmation of the revised drawing card remains open.
+
 ## Original v0.1 behavior
 
 Run `.\csp-presence.exe -tray` from the extracted ZIP or add `tray = true` under the existing `[general]` heading in the settings file. A second launch leaves the existing watcher alone. Exit that watcher before changing modes. No sign-in setting is changed by enabling the tray.
