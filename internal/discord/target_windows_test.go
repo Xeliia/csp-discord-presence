@@ -97,3 +97,56 @@ func TestAutomaticAccount(t *testing.T) {
 		t.Fatal("switched accounts")
 	}
 }
+
+func TestSlowDiscordHandshake(t *testing.T) {
+	// No READY on pipe zero until after the second pipe has been selected.
+	slowServer, slow := testPipe(t)
+	fastServer, fast := testPipe(t)
+	target := Target{}
+	result := make(chan error, 1)
+	go func() {
+		c, err := target.connect(func(index int) (*os.File, error) {
+			switch index {
+			case 0:
+				return slow, nil
+			case 1:
+				return fast, nil
+			default:
+				return nil, os.ErrNotExist
+			}
+		})
+		if err == nil {
+			err = c.pipe.Close()
+		}
+		result <- err
+	}()
+	guard := time.AfterFunc(3*time.Second, func() { slowServer.Close(); fastServer.Close() })
+	defer guard.Stop()
+	for _, server := range []*os.File{slowServer, fastServer} {
+		if op, _, err := readIPCFrame(server); err != nil || op != ipcOpcodeHandshake {
+			t.Fatal("missing handshake", op, err)
+		}
+	}
+	ready := func(server *os.File, id string) {
+		frame := fmt.Sprintf(`{"cmd":"DISPATCH","evt":"READY","data":{"user":{"id":%q}}}`, id)
+		if _, err := server.Write(encodeIPCFrame(ipcOpcodeFrame, []byte(frame))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ready(fastServer, "42")
+	select {
+	case err := <-result:
+		if err != nil || target.pinned != "42" {
+			t.Fatal("wrong account", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("waited for a stalled Discord connection")
+	}
+	ready(slowServer, "99")
+	if _, _, err := readIPCFrame(slowServer); !errors.Is(err, io.EOF) {
+		t.Fatal("late reply got activity or a clear", err)
+	}
+	if target.pinned != "42" {
+		t.Fatal("late reply changed accounts")
+	}
+}

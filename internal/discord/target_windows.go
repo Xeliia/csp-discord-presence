@@ -25,30 +25,66 @@ func (t *Target) matches(user account) bool {
 }
 
 func (t *Target) connect(open func(int) (*os.File, error)) (*Client, error) {
+	// A suspended Discord session can accept a pipe but never send READY.
+	// Give the lowest available pipe a head start, then try remaining pipes
+	// without waiting for each five-second timeout. Only the winner publishes.
+	type result struct {
+		client *Client
+		err    error
+	}
+	results := make(chan result)
+	done := make(chan struct{})
+	defer close(done)
+	appID := t.AppID
+	probe := func(pipe *os.File) {
+		c, err := handshake(pipe, appID)
+		select {
+		case results <- result{c, err}:
+		case <-done:
+			pipe.Close()
+		}
+	}
+	var next, pending int
 	var lastErr error
-	started := time.Now()
-	for index := 0; index < 10; index++ {
-		pipe, err := open(index)
-		if err != nil {
-			continue
-		}
-		c, err := handshake(pipe, t.AppID)
-		if err != nil {
-			// Don't try a different account when the first desktop is restarting.
-			// Once pinned, skip fast failures but bound slow handshakes.
-			if t.pinned == "" && t.Username == "" || time.Since(started) > time.Second {
-				return nil, err
+	var stagger <-chan time.Time
+	for next < 10 || pending > 0 {
+		if stagger == nil {
+			for next < 10 {
+				pipe, err := open(next)
+				next++
+				if err != nil {
+					continue
+				}
+				go probe(pipe)
+				pending++
+				if next < 10 {
+					stagger = time.After(250 * time.Millisecond)
+				}
+				break
 			}
-			lastErr = err
-			continue
 		}
-		if t.matches(c.user) {
-			t.pinned = c.user.ID
-			c.user = account{}
-			return c, nil
+		if pending == 0 {
+			break
 		}
-		pipe.Close()
-		lastErr = errors.New("selected Discord account unavailable, waiting for a matching desktop session")
+		select {
+		case <-stagger:
+			stagger = nil
+		case r := <-results:
+			pending--
+			stagger = nil
+			if r.err != nil {
+				lastErr = r.err
+				continue
+			}
+			c := r.client
+			if t.matches(c.user) {
+				t.pinned = c.user.ID
+				c.user = account{}
+				return c, nil
+			}
+			c.pipe.Close()
+			lastErr = errors.New("selected Discord account unavailable, waiting for a matching desktop session")
+		}
 	}
 	if lastErr != nil {
 		return nil, lastErr
