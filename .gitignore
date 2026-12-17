@@ -17,6 +17,7 @@ go.work.sum
 
 # Local user config, databases, and logs
 config.toml
+history.key
 notes.txt
 /test/Probe.clip
 *.db

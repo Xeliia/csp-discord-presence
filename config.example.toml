@@ -34,3 +34,9 @@ count_background_time = false
 count_idle_time = false
 track_unsaved_documents = false
 checkpoint_interval_seconds = 60
+# Use pseudonyms instead of names in new history. Existing data is unchanged.
+private_history = false
+# Extra case-insensitive wildcard patterns for default canvas names.
+# default_name_patterns = ["イラスト*", "Sin título*"]
+# Map exact display names to a local ID. Only use this if saved in a trusted config.
+# project_ids = { "First sketch" = "poster-01", "Final poster" = "poster-01" }

@@ -66,11 +66,17 @@ func run(logger *slog.Logger, opts options) error {
 		defer windows.CloseHandle(mutex)
 	}
 	if err == windows.ERROR_ALREADY_EXISTS {
+		if opts.history != "" {
+			return errors.New("stop the watcher with Ctrl+C before managing history")
+		}
 		logger.Info("CSP Presence is already running")
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("create singleton mutex: %w", err)
+	}
+	if opts.history != "" {
+		return manageHistory(os.Stdout, opts)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -123,8 +129,15 @@ func run(logger *slog.Logger, opts options) error {
 			logger.Warn("project tracking unavailable", "error", err)
 		} else {
 			defer store.Close()
+			if opts.Tracking.Private {
+				opts.identity.PrivateKey, err = historyKey(true)
+				if err != nil {
+					return fmt.Errorf("private history unavailable: %w", err)
+				}
+			}
 			runner.OnPaintClosed = store.Close
-			runner.Tracker = &tracker.Tracker{History: store, TrackUnsaved: opts.Tracking.Unsaved, CheckpointInterval: time.Duration(opts.Tracking.CheckpointSeconds) * time.Second}
+			runner.Tracker = &tracker.Tracker{History: store, Identity: opts.identity, TrackUnsaved: opts.Tracking.Unsaved,
+				CheckpointInterval: time.Duration(opts.Tracking.CheckpointSeconds) * time.Second}
 		}
 	}
 	logger.Info("watching for Clip Studio Paint", "preview", opts.preview, "discord", runner.Publish != nil, "tracking", runner.Tracker != nil, "idle_threshold", opts.idleThreshold)
@@ -133,13 +146,12 @@ func run(logger *slog.Logger, opts options) error {
 }
 
 func openHistory() (*storage.Store, error) {
-	base, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
+	path, err := historyPath()
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(base, "CSPPresence")
-	if err := os.MkdirAll(dir, 0700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, err
 	}
-	return storage.ForWatcher(filepath.Join(dir, "history.db"))
+	return storage.ForWatcher(path)
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"golang.org/x/sys/windows"
 )
 
@@ -39,7 +41,9 @@ func TestPublishAndClear(t *testing.T) {
 	result := make(chan error, 1)
 	pinged := make(chan struct{})
 	go func() {
-		c, err := Publish(pipe, "123", Activity{Details: "Currently Drawing", Start: 1700000000, Image: "csp_logo"})
+		presenter := Presenter{Logo: "csp_logo"}
+		activity := presenter.Activity(monitor.StateDrawing, document.Result{Name: "Private drawing"}, time.Unix(1700000000, 0), time.Hour)
+		c, err := Publish(pipe, "123", activity)
 		if err == nil {
 			select {
 			case <-pinged:

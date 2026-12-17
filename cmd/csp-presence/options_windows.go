@@ -11,13 +11,16 @@ import (
 
 	"github.com/Xeliia/csp-discord-presence/internal/config"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 )
 
 type options struct {
 	config.Settings
-	path, startup, project, appID string
-	preview, check                bool
-	duration, idleThreshold       time.Duration
+	path, startup, project, appID  string
+	preview, check                 bool
+	duration, idleThreshold        time.Duration
+	identity                       tracker.Identity
+	history, sessions, to, confirm string
 }
 
 func parseOptions(args []string) (options, error) {
@@ -38,11 +41,29 @@ func parseOptions(args []string) (options, error) {
 	fs.BoolVar(&o.General.TitleOCR, "title-ocr", false, "use Windows OCR on the focused Paint title bar")
 	fs.BoolVar(&o.Tracking.Enabled, "tracking", true, "save canvas names and active time locally")
 	fs.BoolVar(&o.Tracking.Unsaved, "track-unsaved", false, "include default names such as Illustration1 in history")
+	fs.BoolVar(&o.Tracking.Private, "private-history", false, "pseudonymize new history and hide detected names on Discord")
+	binding := fs.String("local-project", "", "assign a local ID to one display name, for example Sketch=client-a")
+	fs.StringVar(&o.history, "history", "", "list, move or delete selected local sessions and exit")
+	fs.StringVar(&o.sessions, "sessions", "", "comma-separated session IDs for a history change")
+	fs.StringVar(&o.to, "to", "", "destination local project ID for -history move")
+	fs.StringVar(&o.confirm, "confirm", "", "apply the exact change shown by a history preview")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
 	if fs.NArg() != 0 {
 		return o, fmt.Errorf("unexpected argument, use -help for options")
+	}
+	if o.history != "" || o.sessions != "" || o.to != "" || o.confirm != "" {
+		if o.history != "list" && o.history != "move" && o.history != "delete" {
+			return o, fmt.Errorf("use -history list, move or delete")
+		}
+		if o.startup != "" || o.preview || o.check || o.duration != 0 || *binding != "" || o.project != "" {
+			return o, fmt.Errorf("run history commands separately from the watcher")
+		}
+		if (o.history == "list" && (o.sessions != "" || o.confirm != "")) ||
+			(o.history != "list" && o.sessions == "") || (o.history == "move") != (o.to != "") {
+			return o, fmt.Errorf("list takes no selection, move needs -sessions and -to, delete needs only -sessions")
+		}
 	}
 	if o.startup != "" {
 		if o.startup != "apply" && o.startup != "status" && o.startup != "remove" {
@@ -97,9 +118,26 @@ func parseOptions(args []string) (options, error) {
 			cfg.Tracking.Enabled = o.Tracking.Enabled
 		case "track-unsaved":
 			cfg.Tracking.Unsaved = o.Tracking.Unsaved
+		case "private-history":
+			cfg.Tracking.Private = o.Tracking.Private
 		}
 	})
 	o.Settings, o.idleThreshold = cfg, idle
+	if o.Tracking.Private {
+		o.Discord.ShowName = false
+	}
+	o.identity, err = tracker.NewIdentity(cfg.Tracking.ProjectIDs, cfg.Tracking.DefaultPatterns)
+	if err != nil {
+		return o, err
+	}
+	if *binding != "" {
+		if err = o.identity.Override(*binding); err != nil {
+			return o, err
+		}
+	}
+	if o.history != "" {
+		return o, nil
+	}
 	if o.startup == "apply" && !o.General.StartWithWindows {
 		return o, nil
 	}

@@ -36,11 +36,14 @@ type Settings struct {
 		DormantSeconds int `toml:"dormant_interval_seconds"`
 	} `toml:"activity"`
 	Tracking struct {
-		Enabled           bool `toml:"enabled"`
-		Background        bool `toml:"count_background_time"`
-		Idle              bool `toml:"count_idle_time"`
-		Unsaved           bool `toml:"track_unsaved_documents"`
-		CheckpointSeconds int  `toml:"checkpoint_interval_seconds"`
+		Private           bool              `toml:"private_history"`
+		ProjectIDs        map[string]string `toml:"project_ids"`
+		DefaultPatterns   []string          `toml:"default_name_patterns"`
+		Enabled           bool              `toml:"enabled"`
+		Background        bool              `toml:"count_background_time"`
+		Idle              bool              `toml:"count_idle_time"`
+		Unsaved           bool              `toml:"track_unsaved_documents"`
+		CheckpointSeconds int               `toml:"checkpoint_interval_seconds"`
 	} `toml:"tracking"`
 }
 
