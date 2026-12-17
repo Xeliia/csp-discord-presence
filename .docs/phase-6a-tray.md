@@ -28,6 +28,14 @@ When the first poll has a pending canvas, the watcher waits one poll before its 
 
 **Verification.** Synthetic 22, 24 and 36 pixel Windows OCR fixtures exercise small and regular titles. An isolated watcher test checks the first drawing payload, timestamp, no project record and the background card. For a live check, focus a docked tab with title recognition enabled. After two polls, reopen the tray and look for Drawing. Allow one update interval for an existing Discord connection. Check the card from another device while keeping Paint focused. Switching to Discord on this PC should instead produce Canvas open. Live confirmation of the revised drawing card remains open.
 
+## Sharing drawing details after v0.1.1
+
+The [drawing settings](../README.md#share-drawing-details-while-keeping-local-pseudonyms) separate Discord consent from local storage. Existing private configurations continue hiding names. Both name switches are required to override that protection. The tracker still uses its existing keyed pseudonyms and project totals, with no migration or change of key.
+
+The opt-in docked size check requires at least two complete numeric size, DPI, zoom and Paint suffix readings from the scaled title strip. Any conflicting numeric size suppresses the field. Only the drawing card can include these dimensions. They never enter SQLite, and changes in size confidence do not interrupt a named drawing period. Recognition can repeat the same error across scales.
+
+On Windows x64 the synthetic 22, 24 and 36 pixel titles yielded the expected sizes. The smallest title lost the name. A separate integration test used an isolated SQLite file and simulated Discord client to verify a shared name, dimensions, prior project time and session start alongside pseudonymous storage. The live drawing and background states were reported working before this update. The combined fields remain unverified on a live profile. For manual verification, compare the focused card from another device against the Paint title and a known eligible project. Check that the total resumes across visits and the session timer restarts.
+
 ## Original v0.1 behavior
 
 Run `.\csp-presence.exe -tray` from the extracted ZIP or add `tray = true` under the existing `[general]` heading in the settings file. A second launch leaves the existing watcher alone. Exit that watcher before changing modes. No sign-in setting is changed by enabling the tray.

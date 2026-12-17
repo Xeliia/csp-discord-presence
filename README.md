@@ -83,7 +83,7 @@ A **docked** canvas shares the main Paint window with other tabs. Some versions,
 
 If preview shows `Drawing`, stop it with **Ctrl+C**. Run `.\csp-presence.exe -title-ocr` for normal operation or [save the setting](#save-your-settings) for future launches.
 
-This option uses Windows PowerShell and Windows text recognition (OCR) on a narrow, verified title strip in memory. It never saves or uploads the image. OCR can misread a name. Keep name sharing off for sensitive projects. A docked title expires after 30 seconds away from Paint. Only native window titles supply public dimensions.
+This option uses Windows PowerShell and Windows text recognition (OCR) on a narrow, verified title strip in memory. It never saves or uploads the image. OCR can misread a name. Keep name sharing off for sensitive projects. A docked title expires after 30 seconds away from Paint. By default, only native window titles supply public dimensions.
 
 **Source builds after v0.1.1** can recognize a canvas even when Windows omits the filename. The tray shows the current drawing timer when you open the menu. If it says **Name unreadable**, Discord can still show **Currently Drawing**. The app skips project history until it can identify the drawing. For reliable project tracking in that case, detach the tab.
 
@@ -169,9 +169,34 @@ A public label can appear even when the canvas is unconfirmed. It overrides dete
 
 ### Keep names out of new history
 
-Private history replaces names with local pseudonyms, omits stored dimensions and disables automatic name sharing on Discord. Dates and durations remain readable. A manual `-project` label is still public. Public dimensions and cumulative time have separate switches.
+Private history replaces names with local pseudonyms, omits stored dimensions and disables automatic name sharing on Discord by default. Dates and durations remain readable. A manual `-project` label is still public. Public dimensions and cumulative time have separate switches.
 
 Private history starts separate totals and leaves earlier records intact. Keep `%LOCALAPPDATA%\CSPPresence\history.key` safe and separate from database copies you share. Losing the key breaks the link to earlier private totals. Someone with both files may be able to guess project names.
+
+### Share drawing details while keeping local pseudonyms
+
+**Source builds after v0.1.1 only.** These settings can show **Drawing: Study** and **3500 × 4500 px · Total: 1h 23m** above the current session timer. Anyone who can see your activity may see the name of each recognized drawing. Edit the matching sections in your settings file and restart the watcher.
+
+```toml
+[general]
+title_ocr = true
+
+[discord]
+show_document_name = true
+allow_name_with_private_history = true
+show_canvas_dimensions = true
+show_docked_dimensions = true
+show_project_time = true
+
+[tracking]
+enabled = true
+private_history = true
+```
+
+- Paint supplies a display name, usually without the file extension. Turn off `show_document_name` to stop sharing it. The background card can include the name. Dimensions and totals appear only while drawing.
+- For docked tabs, two complete title readings must agree on the size. Conflicting readings hide it. OCR can repeat the same mistake. Detach the tab for a native caption if fields are missing or incorrect.
+- The total includes eligible time CSP Presence has recorded for that project, including previous sessions. It starts at `<1m` once time accrues. The app cannot recover hours spent before tracking began. An unreadable name or excluded project has no total.
+- Before using v0.1.1 again, remove `allow_name_with_private_history` and `show_docked_dimensions`. Older versions reject unknown settings.
 
 ## Drawing history
 
