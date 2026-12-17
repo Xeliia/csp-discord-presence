@@ -5,7 +5,7 @@ param(
     [switch]$Unconfigured
 )
 $ErrorActionPreference = 'Stop'
-$flags = '-s -w'
+$flags = '-s -w -H=windowsgui'
 if (!$Unconfigured) {
     [uint64]$numericId = 0
     if ($ApplicationId -cnotmatch '^[1-9][0-9]{0,19}\z' -or ![uint64]::TryParse($ApplicationId, [ref]$numericId)) {
@@ -31,7 +31,8 @@ try {
         $previousId = $env:CSP_DISCORD_APP_ID
         try {
             $env:CSP_DISCORD_APP_ID = ''
-            & $exe -config config.example.toml -check-config
+            # Pipe GUI executables so PowerShell waits for their exit code.
+            & $exe -config config.example.toml -check-config | Out-Host
             if ($LASTEXITCODE -ne 0) { throw 'Packaged application ID check failed' }
         } finally {
             $env:CSP_DISCORD_APP_ID = $previousId

@@ -32,16 +32,30 @@ import (
 var defaultAppID string
 
 func main() {
+	// The release uses the GUI subsystem. Reuse the calling terminal for
+	// command output without opening a window on an ordinary desktop launch.
+	if len(os.Args) > 1 {
+		attachParentConsole()
+	}
 	opts, err := parseOptions(os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		return
 	}
 	if err == nil {
+		if opts.preview || !opts.General.Tray && opts.startup == "" && !opts.check && !opts.checkDiscord && opts.history == "" {
+			ensureConsole()
+		}
 		switch {
 		case opts.startup != "":
 			err = manageStartup(opts)
 		case opts.check:
 			fmt.Println("Configuration valid. Watcher not started.")
+		case opts.checkDiscord:
+			target := discord.Target{AppID: opts.appID, Username: opts.Discord.Username}
+			err = target.Check()
+			if err == nil {
+				fmt.Println("Discord desktop connection verified. No activity sent. Profile visibility depends on Discord sharing settings.")
+			}
 		default:
 			level := opts.Level()
 			if opts.preview {
@@ -52,13 +66,17 @@ func main() {
 		}
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "CSP Presence:", err)
+		reportError(err)
 		os.Exit(1)
 	}
 }
 
 func run(logger *slog.Logger, opts options) error {
-	name, err := windows.UTF16PtrFromString(`Local\CSPPresenceSingleton`)
+	return runSingleton(logger, opts, `Local\CSPPresenceSingleton`)
+}
+
+func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
+	name, err := windows.UTF16PtrFromString(mutexName)
 	if err != nil {
 		return err
 	}
@@ -116,12 +134,9 @@ func run(logger *slog.Logger, opts options) error {
 		},
 	}
 	if opts.Discord.Enabled && !opts.preview {
+		target := discord.Target{AppID: opts.appID, Username: opts.Discord.Username}
 		runner.Publish = func(a discord.Activity) (app.Presence, error) {
-			pipe, err := discord.OpenPipe()
-			if err != nil {
-				return nil, err
-			}
-			return discord.Publish(pipe, opts.appID, a)
+			return target.Publish(a)
 		}
 	}
 	if opts.Tracking.Enabled && !opts.preview {
@@ -150,7 +165,7 @@ func run(logger *slog.Logger, opts options) error {
 		path, _ := historyPath()
 		icon, err := tray.Start(controls, path, cancel)
 		if err != nil {
-			logger.Warn("tray unavailable, continuing in console", "error", err)
+			return fmt.Errorf("could not create the tray icon: %w. Try -tray=false for console mode", err)
 		} else {
 			defer icon.Close()
 			runner.Controls = controls

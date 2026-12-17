@@ -2,8 +2,8 @@
 [general]
 # Apply this setting explicitly with -startup apply from your permanent exe.
 start_with_windows = false
-# Show controls in the Windows notification area. Applies to the watcher only.
-tray = false
+# Set false to run in a console instead of the Windows notification area.
+tray = true
 exit_when_csp_closes = false
 log_level = "info"
 # Opt in to local title-strip recognition for docked tabs.
@@ -17,6 +17,9 @@ executable_names = ["CLIPStudioPaint.exe"]
 enabled = true
 # Leave blank for the configured release. A custom ID overrides the included one.
 application_id = ""
+# Optional Discord username (not a display name). When set, other accounts
+# never receive the activity. This setting is stored in plain text locally.
+username = ""
 show_document_name = false
 show_canvas_dimensions = true
 show_project_time = false

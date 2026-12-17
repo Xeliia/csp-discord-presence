@@ -16,7 +16,7 @@ try {
     '[process]', 'executable_names = ["Phase5AbsentPaintTest.exe"]', '[discord]', 'enabled = false' |
         Set-Content -LiteralPath $config -Encoding ascii
     $argsList = '-duration ' + ($Samples * 2 + 5) + 's -config "' + $config + '"'
-    if ($Tray) { $argsList += ' -tray' }
+    if ($Tray) { $argsList += ' -tray' } else { $argsList += ' -tray=false' }
     $watcher = Start-Process -FilePath $exe -ArgumentList $argsList -WindowStyle Hidden -PassThru -RedirectStandardOutput $log
     Start-Sleep -Seconds 2
     $watcher.Refresh()

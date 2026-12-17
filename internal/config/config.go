@@ -25,6 +25,7 @@ type Settings struct {
 	Discord struct {
 		Enabled        bool   `toml:"enabled"`
 		AppID          string `toml:"application_id"`
+		Username       string `toml:"username"`
 		ShowName       bool   `toml:"show_document_name"`
 		ShowDimensions bool   `toml:"show_canvas_dimensions"`
 		ShowTime       bool   `toml:"show_project_time"`
@@ -50,6 +51,7 @@ type Settings struct {
 
 func Defaults() Settings {
 	var s Settings
+	s.General.Tray = true
 	s.General.LogLevel = "info"
 	s.Process.Names = []string{"CLIPStudioPaint.exe"}
 	s.Discord.Enabled = true

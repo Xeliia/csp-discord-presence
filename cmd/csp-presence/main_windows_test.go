@@ -18,7 +18,7 @@ func TestPreviewSkipsLocalHistory(t *testing.T) {
 	opts.Tracking.Enabled = true
 	opts.General.Tray = true
 	var logs bytes.Buffer
-	if err := run(slog.New(slog.NewTextHandler(&logs, nil)), opts); err != nil {
+	if err := runSingleton(slog.New(slog.NewTextHandler(&logs, nil)), opts, `Local\CSPPresenceTestPreview`); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(logs.Bytes(), []byte("tray=false")) || bytes.Contains(logs.Bytes(), []byte("tray unavailable")) {

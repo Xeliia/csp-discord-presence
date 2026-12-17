@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Xeliia/csp-discord-presence/internal/config"
@@ -18,6 +19,7 @@ type options struct {
 	config.Settings
 	path, startup, project, appID  string
 	preview, check                 bool
+	checkDiscord                   bool
 	duration, idleThreshold        time.Duration
 	identity                       tracker.Identity
 	history, sessions, to, confirm string
@@ -28,6 +30,8 @@ func parseOptions(args []string) (options, error) {
 	fs := flag.NewFlagSet("csp-presence", flag.ContinueOnError)
 	fs.StringVar(&o.path, "config", "", "TOML file (default %APPDATA%\\CSPPresence\\config.toml)")
 	fs.BoolVar(&o.check, "check-config", false, "validate settings and exit without starting the watcher")
+	fs.BoolVar(&o.checkDiscord, "check-discord", false, "check the Discord desktop connection without changing activity")
+	fs.StringVar(&o.Discord.Username, "discord-user", "", "publish only to this Discord username")
 	fs.StringVar(&o.startup, "startup", "", "apply, status or remove the current user's Windows login entry and exit")
 	fs.StringVar(&o.appID, "discord-app-id", "", "Discord application ID (or set CSP_DISCORD_APP_ID)")
 	fs.DurationVar(&o.duration, "duration", 0, "stop after a test interval, for example 16s (default waits for Ctrl+C)")
@@ -38,7 +42,7 @@ func parseOptions(args []string) (options, error) {
 	fs.BoolVar(&o.Discord.ShowName, "show-document-name", false, "share canvas names on Discord")
 	fs.BoolVar(&o.Discord.ShowTime, "show-project-time", false, "share cumulative project time on Discord")
 	fs.BoolVar(&o.General.ExitOnClose, "exit-on-close", false, "wait for Paint and exit when it closes")
-	fs.BoolVar(&o.General.Tray, "tray", false, "show watcher controls in the Windows notification area")
+	fs.BoolVar(&o.General.Tray, "tray", o.General.Tray, "show watcher controls in the Windows notification area")
 	fs.BoolVar(&o.General.TitleOCR, "title-ocr", false, "use Windows OCR on the focused Paint title bar")
 	fs.BoolVar(&o.Tracking.Enabled, "tracking", true, "save canvas names and active time locally")
 	fs.BoolVar(&o.Tracking.Unsaved, "track-unsaved", false, "include default names such as Illustration1 in history")
@@ -53,6 +57,9 @@ func parseOptions(args []string) (options, error) {
 	}
 	if fs.NArg() != 0 {
 		return o, fmt.Errorf("unexpected argument, use -help for options")
+	}
+	if o.checkDiscord && (o.history != "" || o.check || o.preview || o.startup != "" || o.duration != 0) {
+		return o, fmt.Errorf("run -check-discord separately from other commands")
 	}
 	if o.history != "" || o.sessions != "" || o.to != "" || o.confirm != "" {
 		if o.history != "list" && o.history != "move" && o.history != "delete" {
@@ -101,12 +108,16 @@ func parseOptions(args []string) (options, error) {
 	// Only explicitly supplied flags override the file, including explicit false.
 	o.appID = cmp.Or(o.appID, os.Getenv("CSP_DISCORD_APP_ID"), cfg.Discord.AppID, defaultAppID)
 	idle := time.Duration(cfg.Activity.IdleMinutes) * time.Minute
+	userSpecified := false
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "idle-threshold":
 			idle = o.idleThreshold
 		case "discord":
 			cfg.Discord.Enabled = o.Discord.Enabled
+		case "discord-user":
+			userSpecified = true
+			cfg.Discord.Username = o.Discord.Username
 		case "show-document-name":
 			cfg.Discord.ShowName = o.Discord.ShowName
 		case "show-project-time":
@@ -125,6 +136,15 @@ func parseOptions(args []string) (options, error) {
 			cfg.Tracking.Private = o.Tracking.Private
 		}
 	})
+	if o.checkDiscord && !cfg.Discord.Enabled {
+		return o, fmt.Errorf("Discord is disabled in the current settings")
+	}
+	if cfg.Discord.Username != "" || userSpecified {
+		cfg.Discord.Username = strings.TrimPrefix(strings.TrimSpace(cfg.Discord.Username), "@")
+		if cfg.Discord.Username == "" || strings.ContainsAny(cfg.Discord.Username, "@ \r\n\t") {
+			return o, fmt.Errorf("use your Discord username without spaces, not a display name")
+		}
+	}
 	o.Settings, o.idleThreshold = cfg, idle
 	if o.Tracking.Private {
 		o.Discord.ShowName = false

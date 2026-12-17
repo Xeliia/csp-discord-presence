@@ -80,7 +80,8 @@ func TestTrayOptions(t *testing.T) {
 		args []string
 		want bool
 	}{
-		{nil, false},
+		{nil, true},
+		{[]string{"-tray=false"}, false},
 		{[]string{"-tray"}, true},
 		{[]string{"-config", path}, true},
 		{[]string{"-config", path, "-tray=false"}, false},
@@ -88,6 +89,29 @@ func TestTrayOptions(t *testing.T) {
 		o, err := parseOptions(tc.args)
 		if err != nil || o.General.Tray != tc.want {
 			t.Errorf("%v: tray=%v, err=%v", tc.args, o.General.Tray, err)
+		}
+	}
+}
+
+func TestDiscordTarget(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("APPDATA", base)
+	t.Setenv("CSP_DISCORD_APP_ID", "123")
+	path := filepath.Join(base, "profiles.toml")
+	if err := os.WriteFile(path, []byte("[discord]\nusername = 'artist'\n[general]\ntray = false\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	o, err := parseOptions([]string{"-config", path})
+	if err != nil || o.Discord.Username != "artist" || o.General.Tray {
+		t.Fatal("settings", err)
+	}
+	o, err = parseOptions([]string{"-config", path, "-discord-user", "@other", "-check-discord", "-tray"})
+	if err != nil || !o.checkDiscord || o.Discord.Username != "other" || !o.General.Tray {
+		t.Fatal("override", err)
+	}
+	for _, args := range [][]string{{"-check-discord", "-preview"}, {"-check-discord", "-discord=false"}, {"-discord-user", "@"}, {"-discord-user", ""}, {"-discord-user", "Display Name"}} {
+		if _, err := parseOptions(args); err == nil {
+			t.Fatal("accepted", args)
 		}
 	}
 }
