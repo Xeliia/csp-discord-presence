@@ -103,6 +103,7 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
    - [Local identity and privacy](quality-of-life.md) are resolved before writing a project. The Discord presenter never receives private IDs. History commands use the watcher mutex and verify the session selection and destination before committing edits.
 4. **Discord RPC constraints:**
    - Local IPC pipe on Windows: `\\.\pipe\discord-ipc-0` through `discord-ipc-9`.
+   - Match the optional Discord username on READY before sending activity. Pin the selected account ID in memory for the current run. Close mismatched pipes without setting or clearing activity.
    - Text fields are capped at 128 bytes.
    - Rate limit is ~1 `SET_ACTIVITY` update per 15s—always diff payloads before sending.
    - Images require pre-uploaded Discord Developer Portal asset keys or public HTTPS URLs (no local file paths).
@@ -110,7 +111,7 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
    - Default (`exit_when_csp_closes = false`): Resident lightweight watcher polling lazily (every ~5s) while CSP is closed, ramping up when CSP starts.
    - Optional (`exit_when_csp_closes = true`) waits for the first successful Paint detection, then exits after a confirmed closure.
    - Startup registration uses `-startup apply` with a saved TOML file. Ordinary launches and preview never write registry settings.
-   - [Tray mode](./phase-6a-tray.md) is opt-in. One Windows message thread passes requests through a synchronized status snapshot and a buffered wake signal. The runner owns all Discord operations and history writes. Hide suppresses publishing. Pause also ends local timing and switches to process checks only. Neither changes the configured tracking policy.
+   - [Tray mode](./phase-6a-tray.md) is the default from v0.1.1. One Windows message thread passes requests through a synchronized status snapshot and a buffered wake signal. The runner owns all Discord operations and history writes. Hide suppresses publishing. Pause also ends local timing and switches to process checks only. Neither changes the configured tracking policy.
 
 ---
 

@@ -8,7 +8,7 @@ CSP Presence is a Windows companion for **Clip Studio Paint**. It shows what you
 
 Start it once and leave it running. It detects Paint even if you opened Paint first. When you close Paint, your Discord activity clears and CSP Presence waits for your next session. You can also [start it automatically with Windows](#start-with-windows).
 
-**[Download v0.1 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1)** · Prerelease · [Tested setup and limitations](#tested-setup-and-limitations)
+**[Download v0.1.1 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1.1)** · Prerelease · [Tested setup and limitations](#tested-setup-and-limitations)
 
 [Features](#features) · [Quick start](#quick-start) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
 
@@ -36,10 +36,10 @@ You'll need **Windows 10 or 11 (x64)** and **Clip Studio Paint**. For Discord ac
 
 **Default privacy settings.** Discord can show your activity, session timer and verified canvas dimensions. CSP Presence saves recognized project names and cumulative totals locally. To change what gets shared or saved, see [Privacy and sharing](#privacy-and-sharing).
 
-1. **Get the app.** Under **Assets** on the [v0.1 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
-2. **Launch `csp-presence.exe`.** Double-click it and leave the console open or minimized. Prefer an icon near the clock? See [Run in the system tray](#run-in-the-system-tray).
+1. **Get the app.** Under **Assets** on the [v0.1.1 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1.1), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
+2. **Launch `csp-presence.exe`.** Double-click it and find the [tray icon](#run-in-the-system-tray) near the clock, under **Show hidden icons** if needed. Upgrading from v0.1? Quit the old copy first. If you copied its settings, change `tray = false` to `tray = true` under `[general]`.
 3. **Open Paint and a canvas.** The Clip Studio launcher alone won't trigger activity. Look for **Currently Drawing** on your Discord profile. If you see **In Clip Studio Paint**, the app found Paint but couldn't confirm the canvas. [Enable docked tab detection](#detect-docked-tabs) or use a floating canvas.
-4. **Finish drawing.** Close Paint to clear your activity and keep the companion ready for next time. To quit the companion too, press **Ctrl+C** in its console or choose **Exit CSP Presence** in the tray.
+4. **Finish drawing.** Close Paint to clear your activity and keep the companion ready for next time. To quit the companion too, choose **Exit CSP Presence** in the tray.
 
 **The configured ZIP works without Discord Developer Portal setup.** It includes the publisher's application ID. Leave `application_id = ""` as it is. A plain source build or unconfigured package needs a separate ID to publish activity.
 
@@ -48,7 +48,7 @@ You'll need **Windows 10 or 11 (x64)** and **Clip Studio Paint**. For Discord ac
 To run commands for the portable app, open the folder containing `csp-presence.exe` in File Explorer, type `powershell` in the address bar and press **Enter**. Stop any running copy before trying another mode. A second launch leaves the first copy unchanged.
 
 ```powershell
-.\csp-presence.exe -preview -duration 60s
+.\csp-presence.exe -preview -duration 60s | Out-Host
 ```
 
 Switch to Paint and open a canvas. The console prints state changes for one minute, without document names, a Discord connection or history writes. Preview works without an application ID.
@@ -76,7 +76,7 @@ A **docked** canvas shares the main Paint window with other tabs. Some versions,
 - **Keep tabs docked.** Opt in to local title recognition with the command below. Bring Paint to the front and keep its title bar visible for two matching readings.
 
 ```powershell
-.\csp-presence.exe -preview -title-ocr -idle-threshold 8s -duration 90s
+.\csp-presence.exe -preview -title-ocr -idle-threshold 8s -duration 90s | Out-Host
 ```
 
 If preview shows `Drawing`, stop it with **Ctrl+C**. Run `.\csp-presence.exe -title-ocr` for normal operation or [save the setting](#save-your-settings) for future launches.
@@ -98,7 +98,7 @@ Click the logo near the clock or look under **Show hidden icons**. The menu show
 | **Resume watcher** | Checks Paint again and respects your existing Hide setting. |
 | **Exit CSP Presence** | Finishes the current session, clears activity and removes the icon. |
 
-Hide and Pause reset when you restart. To use the tray every time, save `tray = true` under `[general]`. A console opened by double-clicking closes after the icon appears. An existing PowerShell window stays open. If Windows can't add the icon, the app stays in console mode.
+Hide and Pause reset when you restart. The packaged app starts in the tray by default. The command above forces tray mode even with an older configuration. For a console with logs, run `.\csp-presence.exe -tray=false | Out-Host`. Preview always uses console output.
 
 ## Save your settings
 
@@ -216,6 +216,22 @@ Replace the example numbers with IDs from the **Session** column. Review the dat
 
 ## Troubleshooting
 
+### Discord accepted the activity but my profile is blank
+
+**Discord connected** means the desktop client acknowledged a request. Only Discord controls who can see it. Check **User Settings → Activity Sharing → Share my activity**, the audience for your server and, if listed, the game's visibility in **Registered Games**. See [Discord's activity sharing guide](https://support.discord.com/hc/en-us/articles/7931156448919-Activity-Sharing-on-Discord-FAQ).
+
+If you use multiple Discord accounts, set `username = "your_username"` under `[discord]` in [your settings](#save-your-settings). Use the unique username, not the display name. The value stays in your local settings in plain text. Restart CSP Presence. With a blank username, it selects the first available account. Each run stays on the same account across reconnects and waits if that account goes offline.
+
+To check one username without changing anyone's activity, replace `your_username` and run this command. It works even while the tray app is running. It verifies the local connection only.
+
+```powershell
+.\csp-presence.exe -check-discord -discord-user your_username | Out-Host
+```
+
+The console state `Unconfirmed` refers to canvas detection. The app still sends generic presence when Paint is running. See [docked tabs](#detect-docked-tabs) if you need drawing detection.
+
+### Common problems
+
 | Problem | What to try |
 |---|---|
 | No activity appears | Open Discord desktop and Paint itself. Check activity sharing, **Hide Discord activity** and **Pause watcher**. Run `.\csp-presence.exe -check-config` to catch settings errors. |
@@ -236,7 +252,7 @@ Use Windows x64 and Go 1.26 or newer. Open PowerShell in the repository folder c
 
 ```powershell
 go build -o bin/csp-presence.exe ./cmd/csp-presence
-.\bin\csp-presence.exe -preview -duration 60s
+.\bin\csp-presence.exe -preview -duration 60s | Out-Host
 ```
 
 For Discord publishing from source, create or select an application in the [Discord Developer Portal](https://discord.com/developers/applications) and copy its numeric **Application ID**. Use the name you want shown on Discord, such as *Clip Studio Paint*. Replace the placeholder below. The app uses [Discord desktop RPC](https://docs.discord.com/developers/discord-social-sdk/development-guides/setting-rich-presence#rich-presence-without-authentication) and needs no bot token or client secret.

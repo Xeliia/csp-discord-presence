@@ -1,8 +1,16 @@
 # Phase 6A — Windows tray preview
 
-Implemented on Windows x64 on 2026-12-17. The [Phase 5 release checklist](phase-5-release.md#verification-matrix) is still open. The tray is opt-in and the console remains the default. Workflow tags, buttons, exports and installation are outside this milestone.
+Implemented on Windows x64 on 2026-12-17. The [Phase 5 release checklist](phase-5-release.md#verification-matrix) is still open. The original v0.1 tray was opt-in. The [v0.1.1 update](#v011-update) changed the default. Workflow tags, buttons, exports and installation are outside this milestone.
 
-## How it works
+## v0.1.1 update
+
+The portable executable uses the Windows GUI subsystem and opens in the tray by default. An explicit `tray = false` in an older file still requests a console. CLI diagnostics reuse an existing terminal or redirected output. Explorer launches report startup errors in a dialog if no error stream exists. No Windows startup entry is added automatically.
+
+A reconnect in v0.1 could use a different Discord account. The new watcher matches an optional `[discord] username` or `-discord-user` against the local READY event, then pins the numeric account ID in memory for the run. Nonmatching connections receive no activity or clear. The console distinguishes desktop acknowledgement from profile visibility. `-check-discord` performs only a handshake.
+
+Verification on Windows x64 covered the GUI subsystem in the packaged executable, default tray registration, timed exit, the console override and preview in an isolated profile. The full Go suite and vet passed. Ten repeated simulated multi-account tests covered reordered connections, account renames and an unavailable target. A live handshake matched the requested username without setting activity. Visibility from another account remains unverified. The original desktop checks below still apply.
+
+## Original v0.1 behavior
 
 Run `.\csp-presence.exe -tray` from the extracted ZIP or add `tray = true` under the existing `[general]` heading in the settings file. A second launch leaves the existing watcher alone. Exit that watcher before changing modes. No sign-in setting is changed by enabling the tray.
 
@@ -62,7 +70,7 @@ Tray mode used about 6 MiB more resident memory than the two later console runs.
 
 ## Remaining desktop checks
 
-1. In a disposable Windows profile, enable the tray in TOML and double-click the executable. Verify the dedicated console disappears, the icon is legible at different scales, mouse and keyboard activation work, and dismissal returns focus.
+1. In a disposable Windows profile, double-click the v0.1.1 executable. Verify no terminal opens, the icon is legible at different scales, mouse and keyboard activation work, and dismissal returns focus.
 2. Verify a real Explorer restart restores the icon. Repeat on sign-in with the optional startup entry. Confirm the icon disappears on Exit and after a timed run with the menu open.
 3. With a disposable canvas and a separate observer account, check Hide, Pause, Resume and Exit. Confirm the profile clears, the timer restarts after showing activity, only the expected intervals count and the menu contains no names.
 4. Measure longer idle periods after real recognition and large histories. Check whether menu opening remains responsive. Keep the existing release checks open until these observations are available.

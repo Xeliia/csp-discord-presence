@@ -304,7 +304,7 @@ See the [Phase 5 verification matrix](./phase-5-release.md) for automated covera
 
 ### Phase 6 — Post-v1.0 Enhancements (Optional)
 Release these enhancements only after v1.0 is stable in daily use.
-- [Phase 6A preview](./phase-6a-tray.md) adds a system tray icon with privacy, pause, today's stats and exit. It stays off by default while the release candidate is being verified.
+- [Phase 6A preview](./phase-6a-tray.md) adds a system tray icon with privacy, pause, today's stats and exit. From v0.1.1, the portable app opens in the tray by default.
 - Manual workflow tags (`Sketching`, `Lineart`, `Coloring`, `Rendering`).
 - Optional Discord Rich Presence buttons (e.g., portfolio/social links).
 - Local CLI or lightweight stats export (daily/weekly hours per artwork).

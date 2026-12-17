@@ -21,7 +21,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [phase-5-release.md](./phase-5-release.md) | TOML configuration, Windows startup, package builds, performance and release checks |
 | [known-issues.md](./known-issues.md) | Current limitations, practical workarounds, proposed fixes, shared Discord ID and memory measurements |
 | [quality-of-life.md](./quality-of-life.md) | OCR safeguards, local project IDs, private history, session edits and retry verification |
-| [phase-6a-tray.md](./phase-6a-tray.md) | Opt-in Windows notification icon, privacy, pause, local daily stats, memory checks and exit |
+| [phase-6a-tray.md](./phase-6a-tray.md) | Windows notification icon, privacy, pause, local daily stats, memory checks and exit |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -36,7 +36,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - **Phase 5 release candidate** — [Configuration and lifecycle](./phase-5-release.md) are implemented with a portable Windows build. Finish the remaining live checks before marking v1.0 stable.
 - **Pre-Phase 6 follow-up** — Configured packages now include the publisher's Discord ID and a multi-size Windows executable icon. The watcher defers SQLite work and reduces process-scan allocations. See [known issues](./known-issues.md) before planning further work.
 - **Reliability and privacy** — [Automated checks](./quality-of-life.md) cover confirmed OCR changes, background expiry, SQLite retries, private history and previewed session moves and deletions.
-- **Phase 6A preview** — Enable [tray controls](./phase-6a-tray.md) with `-tray` or `[general]` → `tray = true`. Console mode remains the default. Other Phase 6 work is still pending.
+- **Phase 6A preview** — [Tray controls](./phase-6a-tray.md) are the default in v0.1.1. Use `-tray=false` for console diagnostics. Other Phase 6 work is still pending.
 
 ## Quick Commands (Windows / PowerShell)
 
