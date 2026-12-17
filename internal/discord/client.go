@@ -36,6 +36,9 @@ func (c *Client) Update(a Activity) error {
 	if a.Start > 0 {
 		activity["timestamps"] = map[string]int64{"start": a.Start}
 	}
+	if a.Image != "" {
+		activity["assets"] = map[string]string{"large_image": a.Image}
+	}
 	return c.setActivity(activity)
 }
 

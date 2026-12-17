@@ -26,9 +26,9 @@ func TestPublicActivity(t *testing.T) {
 		{alias, monitor.StateUnknown, Activity{Details: "Project · Poster"}},
 		{alias, monitor.StateCSPClosed, Activity{}},
 		{alias, monitor.StateCSPWorkspace, Activity{Details: "Browsing Clip Studio", State: "No active canvas"}},
-		{hidden, monitor.StateDrawing, Activity{"Currently Drawing", "2160 × 3840 px", start.Unix()}},
-		{named, monitor.StateDrawing, Activity{"Drawing: Private", "2160 × 3840 px", start.Unix()}},
-		{alias, monitor.StateDrawing, Activity{"Drawing: Poster", "2160 × 3840 px", start.Unix()}},
+		{hidden, monitor.StateDrawing, Activity{Details: "Currently Drawing", State: "2160 × 3840 px", Start: start.Unix()}},
+		{named, monitor.StateDrawing, Activity{Details: "Drawing: Private", State: "2160 × 3840 px", Start: start.Unix()}},
+		{alias, monitor.StateDrawing, Activity{Details: "Drawing: Poster", State: "2160 × 3840 px", Start: start.Unix()}},
 		{hidden, monitor.StateIdle, Activity{Details: "In Clip Studio Paint", State: "Idle / AFK"}},
 		{named, monitor.StateIdle, Activity{Details: "Drawing: Private", State: "Idle / AFK"}},
 		{alias, monitor.StateIdle, Activity{Details: "Drawing: Poster", State: "Idle / AFK"}},
@@ -59,7 +59,7 @@ func TestShowProjectTime(t *testing.T) {
 	doc := document.Result{Name: "Private", Source: "caption", Width: 32, Height: 16}
 	start := time.Unix(1700000000, 0)
 	got := p.Activity(monitor.StateDrawing, doc, start, 83*time.Minute)
-	if got != (Activity{"Currently Drawing", "32 × 16 px · Total: 1h 23m", start.Unix()}) {
+	if got != (Activity{Details: "Currently Drawing", State: "32 × 16 px · Total: 1h 23m", Start: start.Unix()}) {
 		t.Fatal(got)
 	}
 	doc.Source = "ocr"
@@ -72,6 +72,21 @@ func TestShowProjectTime(t *testing.T) {
 		if got := p.Activity(state, doc, start, time.Hour); strings.Contains(got.State, "Total") {
 			t.Fatal(got)
 		}
+	}
+}
+
+func TestConfiguredImages(t *testing.T) {
+	p := Presenter{HideDimensions: true, Logo: "logo", Workspace: "workspace"}
+	doc := document.Result{Source: "caption", Width: 100, Height: 200}
+	if got := p.Activity(monitor.StateDrawing, doc, time.Time{}, 0); got.State != "" || got.Image != "logo" {
+		t.Fatal(got)
+	}
+	if got := p.Activity(monitor.StateCSPWorkspace, doc, time.Time{}, 0); got.Image != "workspace" {
+		t.Fatal(got)
+	}
+	p.Workspace = ""
+	if got := p.Activity(monitor.StateCSPWorkspace, doc, time.Time{}, 0); got.Image != "logo" {
+		t.Fatal(got)
 	}
 }
 

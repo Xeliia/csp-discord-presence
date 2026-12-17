@@ -39,7 +39,7 @@ func TestPublishAndClear(t *testing.T) {
 	result := make(chan error, 1)
 	pinged := make(chan struct{})
 	go func() {
-		c, err := Publish(pipe, "123", Activity{Details: "Currently Drawing", Start: 1700000000})
+		c, err := Publish(pipe, "123", Activity{Details: "Currently Drawing", Start: 1700000000, Image: "csp_logo"})
 		if err == nil {
 			select {
 			case <-pinged:
@@ -72,7 +72,7 @@ func TestPublishAndClear(t *testing.T) {
 		t.Fatal(body)
 	}
 	send(ipcOpcodeFrame, `{"cmd":"DISPATCH","evt":"READY"}`)
-	for i, want := range []string{`{"details":"Currently Drawing","timestamps":{"start":1700000000}}`, `{"details":"In Clip Studio Paint","state":"Idle / AFK"}`, "null"} {
+	for i, want := range []string{`{"assets":{"large_image":"csp_logo"},"details":"Currently Drawing","timestamps":{"start":1700000000}}`, `{"details":"In Clip Studio Paint","state":"Idle / AFK"}`, "null"} {
 		var req struct {
 			Cmd, Nonce string
 			Args       struct {

@@ -15,13 +15,16 @@ const UpdateInterval = 15 * time.Second
 type Activity struct {
 	Details string
 	State   string
-	Start   int64 // Unix seconds. Zero omits timestamps entirely.
+	Start   int64  // Unix seconds. Zero omits timestamps entirely.
+	Image   string // Static Developer Portal asset key.
 }
 
 type Presenter struct {
 	Project         string
 	ShowName        bool
 	ShowProjectTime bool
+	HideDimensions  bool
+	Logo, Workspace string
 
 	sent       Activity
 	nextUpdate time.Time
@@ -45,12 +48,15 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 	if label == "" && p.ShowName {
 		label = doc.Name
 	}
-	a := Activity{Details: "In Clip Studio Paint"}
+	a := Activity{Details: "In Clip Studio Paint", Image: p.Logo}
 	switch state {
 	case monitor.StateCSPClosed:
 		return Activity{}
 	case monitor.StateCSPWorkspace:
-		return Activity{Details: "Browsing Clip Studio", State: "No active canvas"}
+		a.Details, a.State = "Browsing Clip Studio", "No active canvas"
+		if p.Workspace != "" {
+			a.Image = p.Workspace
+		}
 	case monitor.StateBackground:
 		a.State = "Canvas open"
 		if label != "" {
@@ -67,7 +73,7 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 		if label == "" {
 			a.Details = "Currently Drawing"
 		}
-		if doc.Width > 0 && doc.Height > 0 && doc.Source == "caption" {
+		if !p.HideDimensions && doc.Width > 0 && doc.Height > 0 && doc.Source == "caption" {
 			a.State = fmt.Sprintf("%d × %d px", doc.Width, doc.Height)
 		}
 		if p.ShowProjectTime && total > 0 {
