@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Xeliia/csp-discord-presence/internal/activity"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
@@ -82,7 +83,7 @@ func printSnapshot(children bool, detector document.Detector) {
 		return
 	}
 
-	idleDur, idleErr := getSystemIdleDuration()
+	idleDur, idleErr := activity.IdleDuration()
 	idleText := "unknown"
 	if idleErr == nil {
 		idleText = fmt.Sprintf("%dms", idleDur.Milliseconds())

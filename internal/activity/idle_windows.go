@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package activity
 
 import (
 	"fmt"
@@ -23,8 +23,8 @@ type lastInputInfo struct {
 	dwTime uint32
 }
 
-// getSystemIdleDuration returns elapsed time since the last user input event.
-func getSystemIdleDuration() (time.Duration, error) {
+// IdleDuration returns time since the last input event in this Windows session.
+func IdleDuration() (time.Duration, error) {
 	var lii lastInputInfo
 	lii.cbSize = uint32(unsafe.Sizeof(lii))
 
