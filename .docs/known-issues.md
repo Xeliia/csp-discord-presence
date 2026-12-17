@@ -1,6 +1,8 @@
 # Known issues, workarounds and proposed fixes
 
-Updated 2026-12-17 for the Windows x64 release candidate. The live Paint findings come from **Clip Studio Paint PRO 4.0.3** on one Windows installation. The last column separates implemented protections from checks that still need a live desktop. See the [automated verification log](./quality-of-life.md). See the [verification matrix](phase-5-release.md#verification-matrix) for tests already performed.
+Updated 2026-12-17 for the **v0.1 Windows x64 prerelease**. Live testing was limited to **Clip Studio Paint PRO 4.0.3** on one Windows installation with a **Gaomon tablet using Wintab**. No other Paint version or edition, tablet setup or Windows Ink configuration has been verified. The [pen-only sample](phase-0-feasibility.md) showed idle resets during a short check. It cannot establish accuracy over a full drawing session.
+
+See the [automated verification log](./quality-of-life.md), [verification matrix](phase-5-release.md#verification-matrix) and [tray preview checks](phase-6a-tray.md) for the distinction between automated tests and live desktop results.
 
 ## Start here
 

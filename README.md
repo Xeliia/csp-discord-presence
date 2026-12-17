@@ -8,6 +8,8 @@ CSP Presence is a Windows companion for **Clip Studio Paint**. It shows what you
 
 Start it once and leave it running. It detects Paint even if you opened Paint first. When you close Paint, your Discord activity clears and CSP Presence waits for your next session. You can also [start it automatically with Windows](#start-with-windows).
 
+**[Download v0.1 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1)** · Prerelease · [Tested setup and limitations](#tested-setup-and-limitations)
+
 [Features](#features) · [Quick start](#quick-start) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
 
 ## Features
@@ -18,13 +20,23 @@ Start it once and leave it running. It detects Paint even if you opened Paint fi
 - **Control over what you share.** Keep document names private, use a public label like *Sketchbook*, or share a recognized name and project total.
 - **Local drawing history.** Review sessions, correct project assignments and delete selected entries. You can keep recording time while Discord is closed.
 
+## Tested setup and limitations
+
+I’ve only been able to test CSP Presence on my own setup. I use **Clip Studio Paint PRO 4.0.3** on Windows x64 with a **Gaomon tablet running in Wintab mode**.
+
+- **Other Paint versions and editions**, including EX and DEBUT, are untested. Window titles can differ, which may affect canvas recognition and time tracking.
+- **Other tablets, drivers and Windows Ink** are untested. The Windows idle timer reset during a short pen-only check. Longer drawing sessions and the full five-minute idle threshold still need verification.
+- **Docked tabs** showed a generic window title on the tested setup. If Discord only shows **In Clip Studio Paint**, try [local title recognition or a floating canvas](#detect-docked-tabs).
+
+If you use a different setup, [try the local preview](#try-it-without-sharing-or-saving) before relying on the totals. See [known issues](https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/known-issues.md) for other checks still in progress.
+
 ## Quick start
 
 You'll need **Windows 10 or 11 (x64)** and **Clip Studio Paint**. For Discord activity, sign in to the **Discord desktop app** and enable activity sharing.
 
 **Default privacy settings.** Discord can show your activity, session timer and verified canvas dimensions. CSP Presence saves recognized project names and cumulative totals locally. To change what gets shared or saved, see [Privacy and sharing](#privacy-and-sharing).
 
-1. **Get the app.** If you have the configured `csp-presence-windows-amd64.zip` from the maintainer, choose **Extract All** and keep the folder somewhere permanent. If you downloaded the repository with **Code → Download ZIP**, [build the app from source](#build-from-source) first.
+1. **Get the app.** Under **Assets** on the [v0.1 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.1), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
 2. **Launch `csp-presence.exe`.** Double-click it and leave the console open or minimized. Prefer an icon near the clock? See [Run in the system tray](#run-in-the-system-tray).
 3. **Open Paint and a canvas.** The Clip Studio launcher alone won't trigger activity. Look for **Currently Drawing** on your Discord profile. If you see **In Clip Studio Paint**, the app found Paint but couldn't confirm the canvas. [Enable docked tab detection](#detect-docked-tabs) or use a floating canvas.
 4. **Finish drawing.** Close Paint to clear your activity and keep the companion ready for next time. To quit the companion too, press **Ctrl+C** in its console or choose **Exit CSP Presence** in the tray.
