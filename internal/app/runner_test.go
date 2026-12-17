@@ -3,12 +3,28 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/Xeliia/csp-discord-presence/internal/discord"
-	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/Xeliia/csp-discord-presence/internal/discord"
+	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
+
+func pollAt(r *Runner, now time.Time) time.Duration { return r.poll(func() time.Time { return now }) }
+
+func sample(running bool, doc document.Result) Sample {
+	return Sample{
+		Observation: monitor.Observation{
+			CSPRunning:        running,
+			CSPForeground:     running,
+			HasActiveDocument: doc.Name != "",
+			Inconclusive:      doc.Name == "" && !doc.Workspace,
+		},
+		Canvas: document.Selection{Result: doc},
+	}
+}
 
 type fakePresence struct {
 	err       error
@@ -30,7 +46,7 @@ func TestPaintLifecycle(t *testing.T) {
 	var sessions []*fakePresence
 	r := Runner{
 		Log:     slog.New(slog.DiscardHandler),
-		Observe: func() (bool, document.Result, error) { return running, document.Result{}, probeErr },
+		Observe: func() (Sample, error) { return sample(running, document.Result{}), probeErr },
 		Publish: func(discord.Activity) (Presence, error) {
 			p := new(fakePresence)
 			sessions = append(sessions, p)
@@ -38,37 +54,37 @@ func TestPaintLifecycle(t *testing.T) {
 		},
 	}
 	now := time.Now()
-	if r.poll(now) != dormantInterval || len(sessions) != 0 {
+	if pollAt(&r, now) != dormantInterval || len(sessions) != 0 {
 		t.Fatal("published without Paint")
 	}
 	running = true
-	if r.poll(now) != activeInterval {
+	if pollAt(&r, now) != activeInterval {
 		t.Fatal("expected active polling")
 	}
-	r.poll(now)
+	pollAt(&r, now)
 	if len(sessions) != 1 {
 		t.Fatal("expected one publish while running")
 	}
 	running = false
 	probeErr = errors.New("snapshot failed")
-	r.poll(now)
+	pollAt(&r, now)
 	if sessions[0].clears != 0 {
 		t.Fatal("snapshot error cleared presence")
 	}
 	running, probeErr = true, nil
 	sessions[0].err = errors.New("pipe disconnected")
-	r.poll(now)
+	pollAt(&r, now)
 	if len(sessions) != 2 {
 		t.Fatal("expected republish after disconnect")
 	}
 	running = false
-	r.poll(now)
-	r.poll(now)
+	pollAt(&r, now)
+	pollAt(&r, now)
 	if sessions[1].clears != 1 {
 		t.Fatal("expected one clear when Paint closes")
 	}
 	running = true
-	r.poll(now)
+	pollAt(&r, now)
 	if len(sessions) != 3 {
 		t.Fatal("failed to reactivate")
 	}
@@ -79,22 +95,46 @@ func TestReconnectBackoff(t *testing.T) {
 	running := true
 	r := Runner{
 		Log:     slog.New(slog.DiscardHandler),
-		Observe: func() (bool, document.Result, error) { return running, document.Result{}, nil },
+		Observe: func() (Sample, error) { return sample(running, document.Result{}), nil },
 		Publish: func(discord.Activity) (Presence, error) { attempts++; return nil, errors.New("Discord closed") },
 	}
 	now := time.Now()
 	for i, sec := range []int{2, 4, 8, 16, 30, 30} {
-		r.poll(now)
+		pollAt(&r, now)
 		now = now.Add(time.Duration(sec) * time.Second)
-		r.poll(now.Add(-time.Millisecond))
+		pollAt(&r, now.Add(-time.Millisecond))
 		if attempts != i+1 || !r.retryAt.Equal(now) {
 			t.Fatalf("retry %d: attempts=%d, retryAt=%v, want %v", i, attempts, r.retryAt, now)
 		}
 	}
 	running = false
-	r.poll(now)
+	pollAt(&r, now)
 	if r.backoff != 0 || !r.retryAt.IsZero() {
 		t.Fatal("Paint exit did not reset backoff")
+	}
+}
+
+func TestFailedObservationRemovesStaleDrawingTime(t *testing.T) {
+	p := new(fakePresence)
+	failure := errors.New("no snapshot")
+	var err error = failure
+	published := 0
+	r := Runner{
+		Log:     slog.New(slog.DiscardHandler),
+		Observe: func() (Sample, error) { return sample(true, document.Result{Name: "Probe"}), err },
+		Publish: func(a discord.Activity) (Presence, error) { published++; return p, nil },
+	}
+	now := time.Now()
+	pollAt(&r, now)
+	if published != 0 {
+		t.Fatal("published without a valid process snapshot")
+	}
+	err = nil
+	pollAt(&r, now)
+	err = failure
+	pollAt(&r, now.Add(discord.UpdateInterval))
+	if r.state != monitor.StateUnknown || len(p.updates) != 1 || p.updates[0].Start != 0 || p.clears != 0 {
+		t.Fatal("snapshot failure should remove the timer without claiming Paint closed", p)
 	}
 }
 
@@ -104,12 +144,89 @@ func TestShutdownClearsActivity(t *testing.T) {
 	p := new(fakePresence)
 	r := Runner{
 		Log:     slog.New(slog.DiscardHandler),
-		Observe: func() (bool, document.Result, error) { return true, document.Result{}, nil },
+		Observe: func() (Sample, error) { return sample(true, document.Result{}), nil },
 		Publish: func(discord.Activity) (Presence, error) { cancel(); return p, nil },
 	}
 	r.Run(ctx)
 	if p.clears != 1 {
 		t.Fatal("expected clear on context cancellation")
+	}
+}
+
+func TestPreviewUsesRealTransitionsWithoutPublishing(t *testing.T) {
+	s := sample(true, document.Result{Name: "Probe"})
+	r := Runner{
+		Log:     slog.New(slog.DiscardHandler),
+		Preview: true, IdleThreshold: 8 * time.Second,
+		Observe: func() (Sample, error) { return s, nil },
+		Publish: func(discord.Activity) (Presence, error) { t.Fatal("preview connected to Discord"); return nil, nil },
+	}
+	tick := func(sec int64, want monitor.ActivityState, start int64) {
+		t.Helper()
+		pollAt(&r, time.Unix(sec, 0))
+		if r.state != want || (start == 0 && !r.drawingSince.IsZero()) || (start != 0 && r.drawingSince.Unix() != start) {
+			t.Fatalf("at %d: state %s start %v, want %s start %d", sec, r.state, r.drawingSince, want, start)
+		}
+	}
+	tick(100, monitor.StateDrawing, 100)
+	s.Canvas.Width = 1024
+	tick(102, monitor.StateDrawing, 100)
+	s.Observation.IdleDuration = 8 * time.Second
+	tick(104, monitor.StateIdle, 0)
+	s.Observation.CSPForeground = false
+	tick(106, monitor.StateBackground, 0)
+	s.Observation.CSPForeground = true
+	s.Observation.IdleDuration = 0
+	tick(108, monitor.StateDrawing, 108)
+	s.Canvas.HWND++
+	tick(110, monitor.StateDrawing, 110)
+	s.Canvas.Name = "next"
+	tick(112, monitor.StateDrawing, 112)
+	tick(600, monitor.StateDrawing, 600)
+	s.Observation.Inconclusive = true
+	tick(602, monitor.StateUnknown, 0)
+	s = sample(false, document.Result{})
+	tick(604, monitor.StateCSPClosed, 0)
+}
+
+func TestDrawingClockThroughCooldownAndReconnect(t *testing.T) {
+	s := sample(true, document.Result{Name: "Probe"})
+	p := new(fakePresence)
+	var publishes []discord.Activity
+	r := Runner{
+		Log:     slog.New(slog.DiscardHandler),
+		Observe: func() (Sample, error) { return s, nil },
+		Publish: func(a discord.Activity) (Presence, error) {
+			publishes = append(publishes, a)
+			p = new(fakePresence)
+			return p, nil
+		},
+	}
+	tick := func(sec int64) { pollAt(&r, time.Unix(sec, 0)) }
+	tick(100)
+	s.Observation.CSPForeground = false
+	tick(102)
+	s.Observation.CSPForeground = true
+	for sec := int64(104); sec <= 116; sec += 2 {
+		tick(sec)
+	}
+	if len(p.updates) != 1 || p.updates[0].Start != 104 {
+		t.Fatal("stale drawing timestamp", p.updates)
+	}
+	p.err = errors.New("broken pipe")
+	tick(118)
+	if len(publishes) != 2 || publishes[0].Start != 100 || publishes[1].Start != 104 {
+		t.Fatal("reconnect changed the clock", publishes)
+	}
+	s.Observation.IdleDuration = DefaultIdleThreshold
+	tick(134)
+	if len(p.updates) != 1 || p.updates[0].Start != 0 || p.updates[0].State != "Idle / AFK" {
+		t.Fatal("idle timer", p.updates)
+	}
+	s = sample(false, document.Result{})
+	tick(136)
+	if p.clears != 1 {
+		t.Fatal("cooldown delayed clearing on exit")
 	}
 }
 
@@ -119,7 +236,7 @@ func TestChangedCanvasUsesLatestActivity(t *testing.T) {
 	var published []discord.Activity
 	r := Runner{
 		Log:       slog.New(slog.DiscardHandler),
-		Observe:   func() (bool, document.Result, error) { return true, doc, nil },
+		Observe:   func() (Sample, error) { return sample(true, doc), nil },
 		Presenter: discord.Presenter{ShowName: true},
 		Publish: func(a discord.Activity) (Presence, error) {
 			published = append(published, a)
@@ -127,27 +244,29 @@ func TestChangedCanvasUsesLatestActivity(t *testing.T) {
 		},
 	}
 	start := time.Now()
-	r.poll(start)
+	pollAt(&r, start)
 	doc.Name = "second"
-	r.poll(start.Add(time.Second))
+	pollAt(&r, start.Add(time.Second))
 	doc.Name = "third"
-	r.poll(start.Add(updateInterval))
-	r.poll(start.Add(2 * updateInterval))
-	if len(published) != 1 || len(p.updates) != 1 || p.updates[0].Details != "Canvas open · third" {
+	pollAt(&r, start.Add(discord.UpdateInterval))
+	for d := 2 * time.Second; d <= discord.UpdateInterval; d += 2 * time.Second {
+		pollAt(&r, start.Add(discord.UpdateInterval+d))
+	}
+	if len(published) != 1 || len(p.updates) != 1 || p.updates[0].Details != "Drawing: third" {
 		t.Fatal(published, p.updates)
 	}
 	doc = document.Result{}
-	r.poll(start.Add(3 * updateInterval))
+	pollAt(&r, start.Add(3*discord.UpdateInterval))
 	if len(p.updates) != 2 || p.updates[1].Details != "In Clip Studio Paint" {
 		t.Fatal("stale document", p.updates)
 	}
 	p.updateErr = errors.New("disconnected")
 	doc = document.Result{Workspace: true}
-	r.poll(start.Add(4 * updateInterval))
+	pollAt(&r, start.Add(4*discord.UpdateInterval))
 	if p.clears != 1 || r.current != nil {
 		t.Fatal("failed update did not discard connection")
 	}
-	r.poll(start.Add(4*updateInterval + activeInterval))
+	pollAt(&r, start.Add(4*discord.UpdateInterval+activeInterval))
 	if len(published) != 2 || published[1].State != "No active canvas" {
 		t.Fatal(published)
 	}

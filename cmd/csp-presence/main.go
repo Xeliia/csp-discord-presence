@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Xeliia/csp-discord-presence/internal/activity"
 	"github.com/Xeliia/csp-discord-presence/internal/app"
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
@@ -28,6 +29,8 @@ var defaultAppID string
 type options struct {
 	project            string
 	showName, titleOCR bool
+	preview            bool
+	idleThreshold      time.Duration
 }
 
 func main() {
@@ -37,6 +40,8 @@ func main() {
 	flag.StringVar(&opts.project, "project", "", "public project label in place of the document name")
 	flag.BoolVar(&opts.showName, "show-document-name", false, "share detected canvas display names on Discord")
 	flag.BoolVar(&opts.titleOCR, "title-ocr", false, "use local Windows OCR on the focused Paint title bar for docked tabs")
+	flag.BoolVar(&opts.preview, "preview", false, "log local activity changes without connecting to Discord")
+	flag.DurationVar(&opts.idleThreshold, "idle-threshold", app.DefaultIdleThreshold, "inactivity before a focused canvas becomes idle")
 	flag.Parse()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	if err := run(logger, *appID, *duration, opts); err != nil {
@@ -61,8 +66,13 @@ func run(logger *slog.Logger, appID string, duration time.Duration, opts options
 	if err != nil {
 		return fmt.Errorf("create singleton mutex: %w", err)
 	}
-	if id, err := strconv.ParseUint(appID, 10, 64); err != nil || id == 0 {
-		return fmt.Errorf("supply a numeric Discord application ID via -discord-app-id or CSP_DISCORD_APP_ID")
+	if !opts.preview {
+		if id, err := strconv.ParseUint(appID, 10, 64); err != nil || id == 0 {
+			return fmt.Errorf("supply a numeric Discord application ID via -discord-app-id or CSP_DISCORD_APP_ID")
+		}
+	}
+	if opts.idleThreshold <= 0 {
+		return fmt.Errorf("idle threshold must be positive")
 	}
 	if duration < 0 {
 		return fmt.Errorf("duration must be non-negative")
@@ -83,22 +93,26 @@ func run(logger *slog.Logger, appID string, duration time.Duration, opts options
 		logger.Info("local Paint title bar OCR enabled")
 		detector.ReadTitle = new(document.TitleReader).Read
 	}
+	sampler := app.Sampler{
+		Windows:   monitor.PaintWindows,
+		Idle:      activity.IdleDuration,
+		Documents: document.Resolver{Detector: detector},
+	}
 	runner := app.Runner{
-		Log: logger,
-		Observe: func() (bool, document.Result, error) {
-			running, wins, err := monitor.PaintWindows()
-			return running, detector.Detect(wins), err
-		},
-		Presenter: discord.Presenter{Project: strings.TrimSpace(opts.project), ShowName: opts.showName},
+		Log:           logger,
+		Observe:       sampler.Observe,
+		IdleThreshold: opts.idleThreshold,
+		Preview:       opts.preview,
+		Presenter:     discord.Presenter{Project: strings.TrimSpace(opts.project), ShowName: opts.showName},
 		Publish: func(a discord.Activity) (app.Presence, error) {
 			pipe, err := discord.OpenPipe()
 			if err != nil {
 				return nil, err
 			}
-			return discord.Publish(pipe, appID, a.Details, a.State)
+			return discord.Publish(pipe, appID, a)
 		},
 	}
-	logger.Info("watching for Clip Studio Paint")
+	logger.Info("watching for Clip Studio Paint", "preview", opts.preview, "idle_threshold", opts.idleThreshold)
 	runner.Run(ctx)
 	return nil
 }

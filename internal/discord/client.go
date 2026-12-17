@@ -14,14 +14,14 @@ type Client struct {
 }
 
 // Publish takes ownership of pipe, including on failure.
-func Publish(pipe *os.File, appID, details, state string) (*Client, error) {
+func Publish(pipe *os.File, appID string, activity Activity) (*Client, error) {
 	c := &Client{pipe: pipe}
 	handshake := map[string]any{"v": 1, "client_id": appID}
 	if err := c.request(ipcOpcodeHandshake, handshake, ""); err != nil {
 		pipe.Close()
 		return nil, fmt.Errorf("handshake: %w", err)
 	}
-	if err := c.Update(Activity{Details: details, State: state}); err != nil {
+	if err := c.Update(activity); err != nil {
 		pipe.Close()
 		return nil, fmt.Errorf("SET_ACTIVITY: %w", err)
 	}
@@ -29,9 +29,12 @@ func Publish(pipe *os.File, appID, details, state string) (*Client, error) {
 }
 
 func (c *Client) Update(a Activity) error {
-	activity := map[string]string{"details": a.Details}
+	activity := map[string]any{"details": a.Details}
 	if a.State != "" {
 		activity["state"] = a.State
+	}
+	if a.Start > 0 {
+		activity["timestamps"] = map[string]int64{"start": a.Start}
 	}
 	return c.setActivity(activity)
 }
@@ -42,7 +45,7 @@ func (c *Client) Close() error {
 	return c.setActivity(nil)
 }
 
-func (c *Client) setActivity(activity map[string]string) error {
+func (c *Client) setActivity(activity map[string]any) error {
 	nonce := fmt.Sprintf("csp-%d", time.Now().UnixNano())
 	return c.request(ipcOpcodeFrame, map[string]any{
 		"cmd":   "SET_ACTIVITY",

@@ -2,38 +2,80 @@ package discord
 
 import (
 	"fmt"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
+
+const UpdateInterval = 15 * time.Second
 
 // Activity contains only fields intended for Discord, never raw window titles.
 type Activity struct {
 	Details string
 	State   string
+	Start   int64 // Unix seconds. Zero omits timestamps entirely.
 }
 
 type Presenter struct {
 	Project  string
 	ShowName bool
+
+	sent       Activity
+	nextUpdate time.Time
 }
 
-func (p Presenter) Activity(doc document.Result) Activity {
-	a := Activity{Details: "In Clip Studio Paint"}
-	if doc.Workspace {
-		return Activity{Details: "Browsing Clip Studio", State: "No active canvas"}
+// Due compares only public fields. Re-evaluate with the latest sample on each
+// poll so a burst of changes never queues obsolete activities.
+func (p *Presenter) Due(now time.Time, want Activity) bool {
+	return want != p.sent && !now.Before(p.nextUpdate)
+}
+
+// Sent records only acknowledged updates. A new connection always publishes
+// once before applying the cooldown.
+func (p *Presenter) Sent(now time.Time, a Activity) {
+	p.sent = a
+	p.nextUpdate = now.Add(UpdateInterval)
+}
+
+func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, started time.Time) Activity {
+	label := p.Project
+	if label == "" && p.ShowName {
+		label = doc.Name
 	}
-	if doc.Name != "" {
-		a.Details = "Canvas open"
-		if p.ShowName {
-			a.Details = limit("Canvas open · " + doc.Name)
+	a := Activity{Details: "In Clip Studio Paint"}
+	switch state {
+	case monitor.StateCSPClosed:
+		return Activity{}
+	case monitor.StateCSPWorkspace:
+		return Activity{Details: "Browsing Clip Studio", State: "No active canvas"}
+	case monitor.StateBackground:
+		a.State = "Canvas open"
+		if label != "" {
+			a.State = limit(a.State + " · " + label)
+		}
+	case monitor.StateDrawing, monitor.StateIdle:
+		if label != "" {
+			a.Details = limit("Drawing: " + label)
+		}
+		if state == monitor.StateIdle {
+			a.State = "Idle / AFK"
+			return a
+		}
+		if label == "" {
+			a.Details = "Currently Drawing"
 		}
 		if doc.Width > 0 && doc.Height > 0 && doc.Source == "caption" {
 			a.State = fmt.Sprintf("%d × %d px", doc.Width, doc.Height)
 		}
-	}
-	if p.Project != "" {
-		a.Details = limit("Project · " + p.Project)
+		if !started.IsZero() {
+			a.Start = started.Unix()
+		}
+	default:
+		if p.Project != "" {
+			a.Details = limit("Project · " + p.Project)
+		}
 	}
 	return a
 }

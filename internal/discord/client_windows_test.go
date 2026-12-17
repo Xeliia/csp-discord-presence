@@ -39,12 +39,12 @@ func TestPublishAndClear(t *testing.T) {
 	result := make(chan error, 1)
 	pinged := make(chan struct{})
 	go func() {
-		c, err := Publish(pipe, "123", "In Clip Studio Paint", "")
+		c, err := Publish(pipe, "123", Activity{Details: "Currently Drawing", Start: 1700000000})
 		if err == nil {
 			select {
 			case <-pinged:
 				if err = c.Poll(); err == nil {
-					if err = c.Update(Activity{Details: "Canvas open", State: "2160 × 3840 px"}); err == nil {
+					if err = c.Update(Activity{Details: "In Clip Studio Paint", State: "Idle / AFK"}); err == nil {
 						err = c.Close()
 					}
 				}
@@ -72,7 +72,7 @@ func TestPublishAndClear(t *testing.T) {
 		t.Fatal(body)
 	}
 	send(ipcOpcodeFrame, `{"cmd":"DISPATCH","evt":"READY"}`)
-	for i, want := range []string{`{"details":"In Clip Studio Paint"}`, `{"details":"Canvas open","state":"2160 × 3840 px"}`, "null"} {
+	for i, want := range []string{`{"details":"Currently Drawing","timestamps":{"start":1700000000}}`, `{"details":"In Clip Studio Paint","state":"Idle / AFK"}`, "null"} {
 		var req struct {
 			Cmd, Nonce string
 			Args       struct {

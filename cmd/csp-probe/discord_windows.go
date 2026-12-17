@@ -16,7 +16,7 @@ func testDiscordPresence(appID string) (func(), error) {
 		fmt.Printf("[Discord] opened %s (activity test skipped)\n", pipe.Name())
 		return nil, nil
 	}
-	client, err := discord.Publish(pipe, appID, "Phase 0 Probe", "Testing Discord IPC")
+	client, err := discord.Publish(pipe, appID, discord.Activity{Details: "Phase 0 Probe", State: "Testing Discord IPC"})
 	if err != nil {
 		return nil, err
 	}

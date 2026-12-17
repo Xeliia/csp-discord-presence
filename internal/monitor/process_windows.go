@@ -44,12 +44,12 @@ func CSPProcesses() (map[uint32]string, error) {
 	return matches, nil
 }
 
-// PaintWindows reports process presence separately from available captions.
-// A dialog or other program in front cannot identify the active canvas.
-func PaintWindows() (bool, []Window, error) {
+// PaintWindows keeps Paint windows available for identity checks after a focus
+// change. It never reads the caption of the foreground app outside Paint.
+func PaintWindows() (Snapshot, error) {
 	processes, err := CSPProcesses()
 	if err != nil {
-		return false, nil, err
+		return Snapshot{}, err
 	}
 	for pid, name := range processes {
 		if ProcessRole(name) != "paint" {
@@ -57,12 +57,24 @@ func PaintWindows() (bool, []Window, error) {
 		}
 	}
 	if len(processes) == 0 {
-		return false, nil, nil
+		return Snapshot{}, nil
 	}
+	s := Snapshot{Running: true}
 	h, pid := ForegroundInfo()
-	if _, ok := processes[pid]; !ok || h == 0 {
-		return true, nil, nil
+	if h == 0 || pid == 0 {
+		return s, nil
 	}
-	wins, err := VisibleWindows(processes, h, false)
-	return true, wins, err
+	s.Windows, err = VisibleWindows(processes, h, false)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if current, owner := ForegroundInfo(); current != h || owner != pid {
+		return s, nil
+	}
+	if _, ok := processes[pid]; ok {
+		s.Focus = FocusPaint
+	} else {
+		s.Focus = FocusOther
+	}
+	return s, nil
 }
