@@ -259,10 +259,12 @@ See the [Phase 1 verification log](./phase-1-presence.md) for live and simulated
 **Milestone:** Opening CSP sets Discord status; closing CSP clears it; Discord restarts recover automatically.
 
 ### Phase 2 — Window, Workspace & Document Detection
-- [ ] Detect CSP main window and distinguish `CSPWorkspace` vs active document.
-- [ ] Implement `document.Detector` to parse and normalize active document names.
-- [ ] Handle document tab switching, closing the last canvas, and unsaved canvases.
-- [ ] Integrate canvas dimensions *only if* Phase 0 proved a reliable read-only source; otherwise omit cleanly.
+- [x] Detect the main Paint window and distinguish workspace from a document when a reliable title is available.
+- [x] Implement `document.Detector` to parse and normalize active document names.
+- [x] Handle document changes, closing the last canvas and unsaved canvases when their titles are recognizable.
+- [x] Use pixel dimensions only from the verified floating window format. Omit OCR-derived dimensions.
+
+See [Phase 2 findings](./phase-2-documents.md) for the opt-in title-bar OCR exception, manual label and limitations. The original prohibition on reading canvas pixels remains in force.
 
 **Milestone:** Discord presence accurately reflects workspace vs active document and updates on tab switches.
 

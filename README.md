@@ -1,8 +1,8 @@
 # CSP Presence
 
-A small Windows companion for Clip Studio Paint. While Paint runs, Discord Rich Presence shows **In Clip Studio Paint**. Closing Paint clears the activity. The companion stays open to watch for the next launch and retries automatically if Discord closes.
+A small Windows companion for Clip Studio Paint. It sets Discord Rich Presence while Paint runs, clears it when Paint closes, and watches for the next launch. It reconnects if Discord restarts.
 
-Phase 1 uses only process detection. It sends no artwork, filenames or paths. Document names, drawing and idle states, project timers, TOML settings and automatic startup are planned.
+The default activity is **In Clip Studio Paint**. A focused floating canvas can show **Canvas open** and its pixel dimensions. Document names and local title-bar recognition are both off by default. Active drawing time, idle states, TOML settings and automatic startup are planned.
 
 ## Run on Windows
 
@@ -28,6 +28,28 @@ go build -ldflags "-X main.defaultAppID=$env:CSP_DISCORD_APP_ID" -o bin/csp-pres
 
 The flag takes priority over the environment variable, then the built-in ID. Building with a default ID embeds it in the executable. The repository does not include a default ID.
 
+## Choose what to share
+
+Choose one command. Stop a running watcher with Ctrl+C before changing options.
+
+```powershell
+# Detect docked tabs and an empty workspace, keeping document names private
+.\bin\csp-presence.exe -title-ocr
+
+# Also share recognized canvas names publicly
+.\bin\csp-presence.exe -title-ocr -show-document-name
+
+# Show a public alias instead of a detected name
+.\bin\csp-presence.exe -title-ocr -project "Sketchbook"
+```
+
+- **Floating canvas** means a separate movable window. The companion checks the focused Paint window's caption. It removes paths, zoom, resolution and the unsaved edit marker before displaying a name.
+- **Docked tabs** share the main window. On the tested Paint 4.0.3 installation, its native caption stayed generic. The optional `-title-ocr` mode uses Windows PowerShell and local Windows OCR to read a narrow, verified title strip in memory. It requires a visible title bar and Paint in front. It does not save or upload images. OCR can misread names, so try the local probe before sharing them.
+- **Manual label** overrides detected names, including when recognition is unavailable or another app has focus. A recognized empty workspace still shows **No active canvas**. A label is public for the duration of the run.
+- Updates use the latest observation at approximately 15-second intervals. Uncertain readings fall back to the alias or generic activity. Closing Paint clears the activity on the next process check.
+
+The [logo](assets/csp_logo.png) and [workspace image](assets/csp_workspace.jpg) are reference assets. The current activity is text-only.
+
 ## Development
 
 ```powershell
@@ -36,6 +58,9 @@ go vet ./...
 
 # Inspect local window captions without publishing a Discord activity
 go run ./cmd/csp-probe -once -discord-app-id=
+
+# Inspect docked-tab recognition locally, then switch to Paint
+go run ./cmd/csp-probe -title-ocr -duration 30s -discord-app-id=
 ```
 
-The diagnostic probe prints window captions that can contain private names. The companion does not inspect captions. See the [project docs](.docs/README.md), [Phase 0 findings](.docs/phase-0-feasibility.md) and [Phase 1 verification guide](.docs/phase-1-presence.md).
+The diagnostic probe prints window captions and optional OCR text that can contain private names. Review logs before sharing them. See the [project docs](.docs/README.md) and [Phase 2 verification guide](.docs/phase-2-documents.md).

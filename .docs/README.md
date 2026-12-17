@@ -15,6 +15,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [architecture.md](./architecture.md) | System architecture, state machine diagram, module contracts, SQLite schema, and Win32/Discord constraints |
 | [phase-0-feasibility.md](./phase-0-feasibility.md) | Live checklist & findings log for Phase 0 (CSP process/window titles, stylus idle behavior, Discord IPC) |
 | [phase-1-presence.md](./phase-1-presence.md) | Process watcher, Discord IPC, verification results and remaining manual checks |
+| [phase-2-documents.md](./phase-2-documents.md) | Floating captions, optional local title OCR, manual aliases and verification |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -23,7 +24,8 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - **Phase 0** — [Live findings and remaining checks](./phase-0-feasibility.md) recorded on Windows with Paint 4.0.3 and Discord desktop.
 - Paint process identity and Discord publish/clear worked. The Gaomon/Wintab sample showed idle resets. The generic window caption persisted with a canvas open. Document detection and pen reliability require more evidence.
 - **Phase 1 implemented** — [Minimal presence](./phase-1-presence.md) runs as a single-instance console watcher. A live timed test confirmed publish and clear. Automatic recovery was tested with simulated disconnects.
-- **Next milestone** — Phase 2 needs a verified signal for document changes. Keep generic presence if Paint exposes only a generic caption.
+- **Phase 2 implemented** — [Document detection](./phase-2-documents.md) uses native floating canvas captions and optional local title-bar OCR for docked tabs. The watcher also supports a public alias. Detected names are opt-in.
+- **Next milestone** — Phase 3 will integrate focus and inactivity with the state evaluator. Preserve the distinction between an unknown document and an explicitly empty workspace.
 
 ## Quick Commands (Windows / PowerShell)
 
