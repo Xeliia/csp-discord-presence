@@ -21,15 +21,19 @@ func Publish(pipe *os.File, appID, details, state string) (*Client, error) {
 		pipe.Close()
 		return nil, fmt.Errorf("handshake: %w", err)
 	}
-	activity := map[string]string{"details": details}
-	if state != "" {
-		activity["state"] = state
-	}
-	if err := c.setActivity(activity); err != nil {
+	if err := c.Update(Activity{Details: details, State: state}); err != nil {
 		pipe.Close()
 		return nil, fmt.Errorf("SET_ACTIVITY: %w", err)
 	}
 	return c, nil
+}
+
+func (c *Client) Update(a Activity) error {
+	activity := map[string]string{"details": a.Details}
+	if a.State != "" {
+		activity["state"] = a.State
+	}
+	return c.setActivity(activity)
 }
 
 // Close clears the activity before closing the pipe.

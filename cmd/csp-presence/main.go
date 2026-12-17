@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/Xeliia/csp-discord-presence/internal/app"
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
+	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"golang.org/x/sys/windows"
 )
@@ -23,18 +25,27 @@ import (
 // Optionally set at build time with -ldflags "-X main.defaultAppID=...".
 var defaultAppID string
 
+type options struct {
+	project            string
+	showName, titleOCR bool
+}
+
 func main() {
 	appID := flag.String("discord-app-id", cmp.Or(os.Getenv("CSP_DISCORD_APP_ID"), defaultAppID), "Discord application ID (or set CSP_DISCORD_APP_ID)")
 	duration := flag.Duration("duration", 0, "stop after a test interval, for example 16s (default waits for Ctrl+C)")
+	var opts options
+	flag.StringVar(&opts.project, "project", "", "public project label in place of the document name")
+	flag.BoolVar(&opts.showName, "show-document-name", false, "share detected canvas display names on Discord")
+	flag.BoolVar(&opts.titleOCR, "title-ocr", false, "use local Windows OCR on the focused Paint title bar for docked tabs")
 	flag.Parse()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
-	if err := run(logger, *appID, *duration); err != nil {
+	if err := run(logger, *appID, *duration, opts); err != nil {
 		logger.Error("cannot start CSP Presence", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(logger *slog.Logger, appID string, duration time.Duration) error {
+func run(logger *slog.Logger, appID string, duration time.Duration, opts options) error {
 	name, err := windows.UTF16PtrFromString(`Local\CSPPresenceSingleton`)
 	if err != nil {
 		return err
@@ -56,6 +67,9 @@ func run(logger *slog.Logger, appID string, duration time.Duration) error {
 	if duration < 0 {
 		return fmt.Errorf("duration must be non-negative")
 	}
+	if opts.project != "" && !document.ValidLabel(opts.project) {
+		return fmt.Errorf("use a plain project label without paths or control characters")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -64,15 +78,24 @@ func run(logger *slog.Logger, appID string, duration time.Duration) error {
 		ctx, cancel = context.WithTimeout(ctx, duration)
 		defer cancel()
 	}
+	detector := document.WindowDetector{}
+	if opts.titleOCR {
+		logger.Info("local Paint title bar OCR enabled")
+		detector.ReadTitle = new(document.TitleReader).Read
+	}
 	runner := app.Runner{
-		Log:          logger,
-		PaintRunning: monitor.PaintRunning,
-		Publish: func() (app.Presence, error) {
+		Log: logger,
+		Observe: func() (bool, document.Result, error) {
+			running, wins, err := monitor.PaintWindows()
+			return running, detector.Detect(wins), err
+		},
+		Presenter: discord.Presenter{Project: strings.TrimSpace(opts.project), ShowName: opts.showName},
+		Publish: func(a discord.Activity) (app.Presence, error) {
 			pipe, err := discord.OpenPipe()
 			if err != nil {
 				return nil, err
 			}
-			return discord.Publish(pipe, appID, "In Clip Studio Paint", "")
+			return discord.Publish(pipe, appID, a.Details, a.State)
 		},
 	}
 	logger.Info("watching for Clip Studio Paint")

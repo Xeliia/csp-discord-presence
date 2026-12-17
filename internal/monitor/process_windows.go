@@ -44,12 +44,25 @@ func CSPProcesses() (map[uint32]string, error) {
 	return matches, nil
 }
 
-func PaintRunning() (bool, error) {
+// PaintWindows reports process presence separately from available captions.
+// A dialog or other program in front cannot identify the active canvas.
+func PaintWindows() (bool, []Window, error) {
 	processes, err := CSPProcesses()
-	for _, name := range processes {
-		if ProcessRole(name) == "paint" {
-			return true, nil
+	if err != nil {
+		return false, nil, err
+	}
+	for pid, name := range processes {
+		if ProcessRole(name) != "paint" {
+			delete(processes, pid)
 		}
 	}
-	return false, err
+	if len(processes) == 0 {
+		return false, nil, nil
+	}
+	h, pid := ForegroundInfo()
+	if _, ok := processes[pid]; !ok || h == 0 {
+		return true, nil, nil
+	}
+	wins, err := VisibleWindows(processes, h, false)
+	return true, wins, err
 }

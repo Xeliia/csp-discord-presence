@@ -20,7 +20,7 @@ func TestDuplicateLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An invalid ID would fail immediately if the singleton check let us in.
-	if err := run(slog.New(slog.DiscardHandler), "", 0); err != nil {
+	if err := run(slog.New(slog.DiscardHandler), "", 0, options{}); err != nil {
 		t.Fatalf("duplicate launch: %v", err)
 	}
 }

@@ -44,7 +44,9 @@ func TestPublishAndClear(t *testing.T) {
 			select {
 			case <-pinged:
 				if err = c.Poll(); err == nil {
-					err = c.Close()
+					if err = c.Update(Activity{Details: "Canvas open", State: "2160 × 3840 px"}); err == nil {
+						err = c.Close()
+					}
 				}
 			case <-time.After(3 * time.Second):
 				err = fmt.Errorf("missing test ping")
@@ -70,7 +72,7 @@ func TestPublishAndClear(t *testing.T) {
 		t.Fatal(body)
 	}
 	send(ipcOpcodeFrame, `{"cmd":"DISPATCH","evt":"READY"}`)
-	for i, want := range []string{`{"details":"In Clip Studio Paint"}`, "null"} {
+	for i, want := range []string{`{"details":"In Clip Studio Paint"}`, `{"details":"Canvas open","state":"2160 × 3840 px"}`, "null"} {
 		var req struct {
 			Cmd, Nonce string
 			Args       struct {
