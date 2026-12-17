@@ -16,6 +16,7 @@ var (
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
 	procEnumWindows              = user32.NewProc("EnumWindows")
+	procEnumChildWindows         = user32.NewProc("EnumChildWindows")
 	procIsWindowVisible          = user32.NewProc("IsWindowVisible")
 	procGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
 	procGetWindowTextLengthW     = user32.NewProc("GetWindowTextLengthW")
@@ -34,7 +35,7 @@ type processInfo struct {
 type windowInfo struct {
 	HWND       uintptr
 	PID        uint32
-	ExeName    string
+	Parent     uintptr
 	ClassName  string
 	Title      string
 	Foreground bool
@@ -53,7 +54,7 @@ var (
 	enumCallback   = windows.NewCallback(enumWindowProc)
 )
 
-func enumWindowProc(hwnd uintptr, _ uintptr) uintptr {
+func enumWindowProc(hwnd uintptr, parent uintptr) uintptr {
 	visible, _, _ := procIsWindowVisible.Call(hwnd)
 	if visible == 0 {
 		return 1
@@ -62,14 +63,14 @@ func enumWindowProc(hwnd uintptr, _ uintptr) uintptr {
 	var pid uint32
 	procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 	exe, ok := enumTargetPIDs[pid]
-	if !ok {
+	if !ok || (parent != 0 && processRole(exe) != "paint") {
 		return 1
 	}
 
 	enumResults = append(enumResults, windowInfo{
 		HWND:       hwnd,
 		PID:        pid,
-		ExeName:    exe,
+		Parent:     parent,
 		ClassName:  getWindowClass(hwnd),
 		Title:      getWindowTitle(hwnd),
 		Foreground: hwnd == enumFgHWND,
@@ -108,25 +109,34 @@ func listProcesses() ([]processInfo, error) {
 	return procs, nil
 }
 
-// listVisibleWindows enumerates visible top-level windows belonging to targetPIDs.
-func listVisibleWindows(targetPIDs map[uint32]string, fgHWND uintptr) ([]windowInfo, error) {
+// Optionally inspect descendants of Paint windows for document captions.
+func listVisibleWindows(targetPIDs map[uint32]string, fgHWND uintptr, children bool) ([]windowInfo, error) {
 	enumMu.Lock()
 	defer enumMu.Unlock()
 
 	enumTargetPIDs = targetPIDs
 	enumFgHWND = fgHWND
 	enumResults = nil
+	defer func() {
+		enumTargetPIDs = nil
+		enumResults = nil
+	}()
 
 	r1, _, err := procEnumWindows.Call(enumCallback, 0)
 	if r1 == 0 {
 		return nil, fmt.Errorf("EnumWindows: %w", err)
 	}
 
-	out := make([]windowInfo, len(enumResults))
-	copy(out, enumResults)
-	enumTargetPIDs = nil
-	enumResults = nil
-	return out, nil
+	if children {
+		// EnumChildWindows includes all descendants. Only visit top-level roots.
+		for _, w := range enumResults {
+			// File dialogs expose folder paths in toolbar captions.
+			if processRole(targetPIDs[w.PID]) == "paint" && w.ClassName != "#32770" {
+				procEnumChildWindows.Call(w.HWND, enumCallback, w.HWND)
+			}
+		}
+	}
+	return enumResults, nil
 }
 
 func getForegroundInfo() (hwnd uintptr, pid uint32) {

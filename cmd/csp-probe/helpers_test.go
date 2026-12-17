@@ -8,21 +8,22 @@ import (
 	"time"
 )
 
-func TestIsCSPProcessName(t *testing.T) {
+func TestProcessRole(t *testing.T) {
 	tests := []struct {
 		exe  string
-		want bool
+		want string
 	}{
-		{exe: "CLIPStudioPaint.exe", want: true},
-		{exe: "CLIPStudio.exe", want: true},
-		{exe: "clipstudiopaint.exe", want: true},
-		{exe: "notepad.exe", want: false},
-		{exe: "", want: false},
+		{"CLIPStudioPaint.exe", "paint"},
+		{"CLIPStudio.exe", "hub"},
+		{"clipstudiopaint.exe", "paint"},
+		{"CLIPStudioUpdater.exe", ""},
+		{"OtherCLIPStudioPaint.exe", ""},
+		{"", ""},
 	}
 
 	for _, tc := range tests {
-		if got := isCSPProcessName(tc.exe); got != tc.want {
-			t.Errorf("isCSPProcessName(%q) = %v, want %v", tc.exe, got, tc.want)
+		if got := processRole(tc.exe); got != tc.want {
+			t.Errorf("processRole(%q) = %q, want %q", tc.exe, got, tc.want)
 		}
 	}
 }

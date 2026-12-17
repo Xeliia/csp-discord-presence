@@ -6,10 +6,16 @@ import (
 	"time"
 )
 
-// isCSPProcessName reports whether a Windows executable name belongs to
-// Clip Studio / Clip Studio Paint (case-insensitive).
-func isCSPProcessName(exeName string) bool {
-	return strings.Contains(strings.ToLower(exeName), "clipstudio")
+// The hub is useful during discovery, but it cannot indicate a painting session.
+func processRole(exeName string) string {
+	switch strings.ToLower(exeName) {
+	case "clipstudiopaint.exe":
+		return "paint"
+	case "clipstudio.exe":
+		return "hub"
+	default:
+		return ""
+	}
 }
 
 // calcIdleDuration computes elapsed idle time from two 32-bit Windows
