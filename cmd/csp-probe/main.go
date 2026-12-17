@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
 
@@ -19,6 +20,7 @@ func main() {
 	duration := flag.Duration("duration", 0, "stop sampling after this duration (0 waits for Ctrl+C)")
 	once := flag.Bool("once", false, "print one snapshot and exit")
 	children := flag.Bool("children", false, "include visible Paint child window classes and captions")
+	ocr := flag.Bool("title-ocr", false, "use local Windows OCR on the focused Paint title bar and print its text")
 	appID := flag.String("discord-app-id", os.Getenv("CSP_DISCORD_APP_ID"), "optional Discord Application ID to test SET_ACTIVITY")
 	flag.Parse()
 	if *interval <= 0 || *duration < 0 {
@@ -38,7 +40,16 @@ func main() {
 		defer cleanupDiscord()
 	}
 
-	printSnapshot(*children)
+	detector := document.WindowDetector{}
+	if *ocr {
+		reader := new(document.TitleReader)
+		detector.ReadTitle = func(w monitor.Window) string {
+			title := reader.Read(w)
+			fmt.Printf("  OCR title=%q\n", title)
+			return title
+		}
+	}
+	printSnapshot(*children, detector)
 	if *once {
 		return
 	}
@@ -58,12 +69,12 @@ func main() {
 			fmt.Println("\nStopping probe...")
 			return
 		case <-ticker.C:
-			printSnapshot(*children)
+			printSnapshot(*children, detector)
 		}
 	}
 }
 
-func printSnapshot(children bool) {
+func printSnapshot(children bool, detector document.Detector) {
 	now := time.Now().Format("15:04:05.000")
 	cspPIDs, err := monitor.CSPProcesses()
 	if err != nil {
@@ -77,7 +88,7 @@ func printSnapshot(children bool) {
 		idleText = fmt.Sprintf("%dms", idleDur.Milliseconds())
 	}
 
-	fgHWND, fgPID := getForegroundInfo()
+	fgHWND, fgPID := monitor.ForegroundInfo()
 	fgRole := monitor.ProcessRole(cspPIDs[fgPID])
 	if fgHWND == 0 || fgPID == 0 {
 		fgRole = "unknown"
@@ -96,7 +107,7 @@ func printSnapshot(children bool) {
 		fmt.Printf("  PROC pid=%d role=%s exe=%s\n", pid, monitor.ProcessRole(exe), exe)
 	}
 
-	wins, err := listVisibleWindows(cspPIDs, fgHWND, children)
+	wins, err := monitor.VisibleWindows(cspPIDs, fgHWND, children)
 	if err != nil {
 		fmt.Printf("  error listing CSP windows: %v\n", err)
 		return
@@ -104,6 +115,13 @@ func printSnapshot(children bool) {
 	if len(wins) == 0 {
 		fmt.Println("  CSP visible windows: (none)")
 		return
+	}
+	if doc := detector.Detect(wins); doc.Source != "" {
+		fmt.Printf("  DOCUMENT source=%s workspace=%t name=%q", doc.Source, doc.Workspace, doc.Name)
+		if doc.Width > 0 {
+			fmt.Printf(" pixels=%dx%d", doc.Width, doc.Height)
+		}
+		fmt.Println()
 	}
 	for _, w := range wins {
 		if w.Parent != 0 {
@@ -114,6 +132,6 @@ func printSnapshot(children bool) {
 		if w.Foreground {
 			focus = "FG"
 		}
-		fmt.Printf("  WIN  [%s] hwnd=%#x pid=%d class=%q title=%q\n", focus, w.HWND, w.PID, w.ClassName, w.Title)
+		fmt.Printf("  WIN  [%s] hwnd=%#x pid=%d minimized=%v class=%q title=%q\n", focus, w.HWND, w.PID, w.Minimized, w.ClassName, w.Title)
 	}
 }
