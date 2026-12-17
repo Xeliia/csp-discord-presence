@@ -1,0 +1,113 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Xeliia/csp-discord-presence/internal/discord"
+	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/storage"
+	"github.com/Xeliia/csp-discord-presence/internal/tracker"
+)
+
+func TestHistoryWithoutDiscord(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a := sample(true, document.Result{Name: "Art"})
+	b := sample(true, document.Result{Name: "Poster"})
+	var current Sample
+	var failure error
+	r := Runner{
+		Log:       slog.New(slog.DiscardHandler),
+		Observe:   func() (Sample, error) { return current, failure },
+		Tracker:   &tracker.Tracker{History: store},
+		Presenter: discord.Presenter{Project: "Alias"},
+		Publish:   func(discord.Activity) (Presence, error) { return nil, errors.New("Discord offline") },
+	}
+	tick := func(sec int64, s Sample) {
+		current = s
+		pollAt(&r, time.Unix(sec, 0))
+	}
+	idle := a
+	idle.Observation.IdleDuration = DefaultIdleThreshold
+	bg := a
+	bg.Observation.CSPForeground = false
+	tick(100, a)
+	tick(102, a)
+	tick(104, idle)
+	tick(106, a)
+	tick(108, a)
+	tick(110, bg)
+	tick(112, a)
+	tick(114, a)
+	tick(116, b)
+	tick(118, b)
+	tick(900, b) // resume after sleep
+	tick(902, b)
+	failure = errors.New("snapshot failed")
+	tick(904, b)
+	failure = nil
+	tick(906, b)
+	tick(908, b)
+	tick(910, sample(false, document.Result{}))
+	a.Canvas.Name = "ART"
+	tick(912, a)
+	tick(914, a)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.Run(ctx) // flush an active session on shutdown
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var projects, open int
+	err = db.QueryRow("SELECT COUNT(*), (SELECT COUNT(*) FROM sessions WHERE ended_at IS NULL) FROM projects").Scan(&projects, &open)
+	if err != nil || projects != 2 || open != 0 {
+		t.Fatal(projects, open, err)
+	}
+	for key, want := range map[string]int{"name:art": 8, "name:poster": 6} {
+		var total int
+		err = db.QueryRow("SELECT total_active_seconds FROM projects WHERE document_key=?", key).Scan(&total)
+		if err != nil || total != want {
+			t.Fatal(key, total, err)
+		}
+	}
+
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := storage.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	r = Runner{
+		Log:       slog.New(slog.DiscardHandler),
+		Observe:   func() (Sample, error) { return a, nil },
+		Tracker:   &tracker.Tracker{History: reopened},
+		Presenter: discord.Presenter{ShowProjectTime: true},
+		Publish: func(got discord.Activity) (Presence, error) {
+			if got.State != "Total: <1m" || got.Start != 2000 || got.Details != "Currently Drawing" {
+				t.Fatal(got)
+			}
+			return new(fakePresence), nil
+		},
+	}
+	tick(2000, a)
+	if r.current == nil {
+		t.Fatal("no publication")
+	}
+	r.stopTracking()
+	r.clear()
+}

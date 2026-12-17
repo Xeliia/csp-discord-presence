@@ -7,6 +7,7 @@ import (
 
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 )
 
 const (
@@ -30,6 +31,7 @@ type Runner struct {
 	Presenter     discord.Presenter
 	Publish       func(discord.Activity) (Presence, error)
 	Preview       bool
+	Tracker       *tracker.Tracker
 
 	current      Presence
 	retryAt      time.Time
@@ -50,6 +52,7 @@ type canvasKey struct {
 
 func (r *Runner) Run(ctx context.Context) {
 	defer r.clear()
+	defer r.stopTracking()
 	for ctx.Err() == nil {
 		delay := r.poll(time.Now)
 		select {
@@ -62,7 +65,7 @@ func (r *Runner) Run(ctx context.Context) {
 
 // Evaluate every local sample independently of Discord availability and rate
 // limits. A brief interruption still ends the previous drawing interval.
-func (r *Runner) evaluate(now time.Time, s Sample) {
+func (r *Runner) evaluate(now time.Time, s Sample) bool {
 	threshold := r.IdleThreshold
 	if threshold == 0 {
 		threshold = DefaultIdleThreshold
@@ -71,8 +74,7 @@ func (r *Runner) evaluate(now time.Time, s Sample) {
 	key := canvasKey{s.Canvas.PID, s.Canvas.HWND, s.Canvas.Name}
 	// A Discord timestamp is a wall-clock instant. Restart it after a long
 	// gap, even on machines whose monotonic clock stops during sleep.
-	gap := now.Round(0).Sub(r.lastPoll.Round(0))
-	interrupted := r.drawingSince.IsZero() || key != r.canvas || gap > 3*activeInterval || gap < 0
+	interrupted := r.drawingSince.IsZero() || key != r.canvas || !tracker.Continuous(r.lastPoll, now, activeInterval)
 	newDrawing := state == monitor.StateDrawing && interrupted
 	if newDrawing {
 		r.drawingSince = now
@@ -87,6 +89,15 @@ func (r *Runner) evaluate(now time.Time, s Sample) {
 		r.Log.Info("activity changed", "state", label)
 	}
 	r.state, r.canvas, r.lastPoll = state, key, now
+	return newDrawing
+}
+
+func (r *Runner) stopTracking() {
+	if r.Tracker != nil {
+		if err := r.Tracker.Stop(); err != nil {
+			r.Log.Warn("could not finish drawing session", "error", err)
+		}
+	}
 }
 
 func (r *Runner) poll(clock func() time.Time) time.Duration {
@@ -98,7 +109,21 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 		sample = Sample{Observation: monitor.Observation{CSPRunning: true, Inconclusive: true}}
 	}
 	now := clock()
-	r.evaluate(now, sample)
+	newDrawing := r.evaluate(now, sample)
+	var total time.Duration
+	if !r.Preview && r.Tracker != nil {
+		var err error
+		if r.state == monitor.StateDrawing {
+			total, err = r.Tracker.Draw(now, sample.Canvas.Result, newDrawing)
+		} else {
+			err = r.Tracker.Stop()
+		}
+		if err != nil {
+			r.Log.Warn("project tracking disabled until restart", "error", err)
+			r.stopTracking()
+			r.Tracker = nil
+		}
+	}
 	if observeErr != nil && r.current == nil {
 		return dormantInterval
 	}
@@ -112,7 +137,7 @@ func (r *Runner) poll(clock func() time.Time) time.Duration {
 		return activeInterval
 	}
 
-	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince)
+	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, total)
 	if r.current != nil {
 		if err := r.current.Poll(); err != nil {
 			r.Log.Warn("Discord disconnected", "error", err)

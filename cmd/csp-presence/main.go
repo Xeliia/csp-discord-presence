@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -20,6 +21,8 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+	"github.com/Xeliia/csp-discord-presence/internal/storage"
+	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 	"golang.org/x/sys/windows"
 )
 
@@ -27,10 +30,11 @@ import (
 var defaultAppID string
 
 type options struct {
-	project            string
-	showName, titleOCR bool
-	preview            bool
-	idleThreshold      time.Duration
+	project                          string
+	showName, titleOCR               bool
+	preview                          bool
+	tracking, trackUnsaved, showTime bool
+	idleThreshold                    time.Duration
 }
 
 func main() {
@@ -40,7 +44,10 @@ func main() {
 	flag.StringVar(&opts.project, "project", "", "public project label in place of the document name")
 	flag.BoolVar(&opts.showName, "show-document-name", false, "share detected canvas display names on Discord")
 	flag.BoolVar(&opts.titleOCR, "title-ocr", false, "use local Windows OCR on the focused Paint title bar for docked tabs")
-	flag.BoolVar(&opts.preview, "preview", false, "log local activity changes without connecting to Discord")
+	flag.BoolVar(&opts.preview, "preview", false, "log local activity changes without Discord or history writes")
+	flag.BoolVar(&opts.tracking, "tracking", true, "save canvas display names and active time locally")
+	flag.BoolVar(&opts.trackUnsaved, "track-unsaved", false, "include default canvas names such as Illustration1 in history")
+	flag.BoolVar(&opts.showTime, "show-project-time", false, "share cumulative active time on Discord while drawing")
 	flag.DurationVar(&opts.idleThreshold, "idle-threshold", app.DefaultIdleThreshold, "inactivity before a focused canvas becomes idle")
 	flag.Parse()
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
@@ -103,7 +110,7 @@ func run(logger *slog.Logger, appID string, duration time.Duration, opts options
 		Observe:       sampler.Observe,
 		IdleThreshold: opts.idleThreshold,
 		Preview:       opts.preview,
-		Presenter:     discord.Presenter{Project: strings.TrimSpace(opts.project), ShowName: opts.showName},
+		Presenter:     discord.Presenter{Project: strings.TrimSpace(opts.project), ShowName: opts.showName, ShowProjectTime: opts.showTime},
 		Publish: func(a discord.Activity) (app.Presence, error) {
 			pipe, err := discord.OpenPipe()
 			if err != nil {
@@ -112,7 +119,28 @@ func run(logger *slog.Logger, appID string, duration time.Duration, opts options
 			return discord.Publish(pipe, appID, a)
 		},
 	}
-	logger.Info("watching for Clip Studio Paint", "preview", opts.preview, "idle_threshold", opts.idleThreshold)
+	if opts.tracking && !opts.preview {
+		store, err := openHistory()
+		if err != nil {
+			logger.Warn("project tracking unavailable", "error", err)
+		} else {
+			defer store.Close()
+			runner.Tracker = &tracker.Tracker{History: store, TrackUnsaved: opts.trackUnsaved}
+		}
+	}
+	logger.Info("watching for Clip Studio Paint", "preview", opts.preview, "tracking", runner.Tracker != nil, "idle_threshold", opts.idleThreshold)
 	runner.Run(ctx)
 	return nil
+}
+
+func openHistory() (*storage.Store, error) {
+	base, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(base, "CSPPresence")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	return storage.Open(filepath.Join(dir, "history.db"))
 }

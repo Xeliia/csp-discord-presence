@@ -19,8 +19,9 @@ type Activity struct {
 }
 
 type Presenter struct {
-	Project  string
-	ShowName bool
+	Project         string
+	ShowName        bool
+	ShowProjectTime bool
 
 	sent       Activity
 	nextUpdate time.Time
@@ -39,7 +40,7 @@ func (p *Presenter) Sent(now time.Time, a Activity) {
 	p.nextUpdate = now.Add(UpdateInterval)
 }
 
-func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, started time.Time) Activity {
+func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, started time.Time, total time.Duration) Activity {
 	label := p.Project
 	if label == "" && p.ShowName {
 		label = doc.Name
@@ -69,6 +70,12 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 		if doc.Width > 0 && doc.Height > 0 && doc.Source == "caption" {
 			a.State = fmt.Sprintf("%d × %d px", doc.Width, doc.Height)
 		}
+		if p.ShowProjectTime && total > 0 {
+			if a.State != "" {
+				a.State += " · "
+			}
+			a.State += "Total: " + formatTime(total)
+		}
 		if !started.IsZero() {
 			a.Start = started.Unix()
 		}
@@ -78,6 +85,18 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 		}
 	}
 	return a
+}
+
+func formatTime(total time.Duration) string {
+	minutes := total / time.Minute
+	switch {
+	case minutes == 0:
+		return "<1m"
+	case minutes < 60:
+		return fmt.Sprintf("%dm", minutes)
+	default:
+		return fmt.Sprintf("%dh %dm", minutes/60, minutes%60)
+	}
 }
 
 // Discord text fields have a 128-byte budget. Keep UTF-8 intact.

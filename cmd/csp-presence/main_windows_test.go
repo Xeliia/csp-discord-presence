@@ -2,10 +2,34 @@ package main
 
 import (
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
+
+func TestPreviewSkipsLocalHistory(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("LOCALAPPDATA", base)
+	opts := options{tracking: true, preview: true, idleThreshold: time.Minute}
+	if err := run(slog.New(slog.DiscardHandler), "", time.Millisecond, opts); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(base, "CSPPresence", "history.db")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("preview should not open history", err)
+	}
+	store, err := openHistory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestDuplicateLaunch(t *testing.T) {
 	name, err := windows.UTF16PtrFromString(`Local\CSPPresenceSingleton`)
