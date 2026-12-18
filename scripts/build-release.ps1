@@ -46,6 +46,7 @@ try {
         }
     }
 
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = Join-Path $dist.FullName 'csp-presence-windows-amd64.zip'
     $stream = [System.IO.File]::Create($zip)
