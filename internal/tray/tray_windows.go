@@ -105,9 +105,10 @@ type Icon struct {
 	displaying    bool
 	work          WorkSetup
 	preview       PreviewSetup
-	selecting     bool
-	dialogOpen    bool
-	canvasStep    int
+	selecting        bool
+	dialogOpen       bool
+	previewConfirmed bool
+	canvasStep       int
 	canvasTopLeft point
 	canvasHWND    uintptr
 }
@@ -277,7 +278,14 @@ func (i *Icon) buildMenu() uintptr {
 	if i.preview.Store != nil && status.Discord && !status.Paused {
 		var options []item
 		if status.PreviewConfigured {
-			options = []item{{label: "Share Canvas Preview", command: togglePreview, checked: status.PreviewEnabled}}
+			uploadLabel := "Upload Canvas Preview"
+			if status.PreviewEnabled {
+				uploadLabel = "Update Canvas Preview"
+			}
+			options = []item{{label: uploadLabel, command: uploadPreview}}
+			if status.PreviewEnabled {
+				options = append(options, item{label: "Remove Canvas Preview", command: removePreview})
+			}
 			if i.preview.Region != nil {
 				areaLabel := "Set up Canvas Area…"
 				if i.preview.Region.Configured() {
@@ -346,8 +354,12 @@ func (i *Icon) dispatch(selected uintptr) {
 	case setupPreview:
 		i.cancelSetup()
 		i.configurePreview()
-	case togglePreview:
-		i.togglePreviewSharing()
+	case uploadPreview:
+		i.cancelSetup()
+		i.uploadPreviewNow()
+	case removePreview:
+		i.cancelSetup()
+		i.removePreviewNow()
 	case forgetPreview:
 		i.cancelSetup()
 		i.forgetPreviewConfig()

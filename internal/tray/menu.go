@@ -17,7 +17,8 @@ const (
 	calibrate
 	forgetWork
 	setupPreview
-	togglePreview
+	uploadPreview
+	removePreview
 	forgetPreview
 	calibrateCanvas
 	forgetCanvas

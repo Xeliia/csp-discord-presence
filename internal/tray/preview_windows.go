@@ -15,8 +15,10 @@ import (
 )
 
 type PreviewSetup struct {
-	Store  *preview.Store
-	Region *preview.RegionStore
+	Store        *preview.Store
+	Region       *preview.RegionStore
+	Manager      *preview.Manager
+	ProcessNames []string
 }
 
 const (
@@ -149,39 +151,73 @@ func (i *Icon) configurePreview() {
 		}
 		i.controls.SetPreviewConfigured(true)
 		i.previewAlert(
-			"Supabase Canvas Preview saved privately in your local Windows profile (%LOCALAPPDATA%\\CSPPresence).\n\nUse \"Share Canvas Preview\" in the tray menu whenever you want to turn it on.",
+			"Supabase Canvas Preview saved privately in your local Windows profile (%LOCALAPPDATA%\\CSPPresence).\n\nUse \"Upload Canvas Preview\" in the tray menu whenever you want to share a snapshot.",
 			windows.MB_OK,
 		)
 		return
 	}
 }
 
-func (i *Icon) togglePreviewSharing() {
-	if i.preview.Store == nil {
+func (i *Icon) uploadPreviewNow() {
+	if i.preview.Store == nil || i.preview.Manager == nil || i.dialogOpen {
 		return
 	}
 	status := i.controls.Snapshot()
-	if !status.Discord || !status.PreviewConfigured {
+	if !status.Discord || !status.PreviewConfigured || status.Paused {
 		return
 	}
-	if status.PreviewEnabled {
-		i.controls.SetPreviewEnabled(false)
-		return
+	if !i.previewConfirmed {
+		i.dialogOpen = true
+		const notice = "Upload a snapshot of your current canvas to Discord?\n\n• A single compressed PNG of your canvas is uploaded to your Supabase Storage bucket and shown on Discord.\n• Anyone who sees your Discord status (and Discord's media proxy cache) can fetch it while active.\n• It stays until you click Update/Remove Canvas Preview, hide activity, pause, close Paint, or quit."
+		ok := i.previewAlert(notice, windows.MB_OKCANCEL|windows.MB_DEFBUTTON2)
+		i.dialogOpen = false
+		if !ok {
+			return
+		}
+		i.previewConfirmed = true
 	}
-	if i.dialogOpen {
-		return
-	}
-	i.dialogOpen = true
-	defer func() { i.dialogOpen = false }()
 
-	const notice = "Enable Canvas Preview for this run?\n\nWhen active, a single compressed PNG thumbnail of your canvas is uploaded to your configured Supabase Storage bucket when you enter a canvas and shared via Discord Rich Presence.\n\n• Anyone who sees your Discord activity (and Discord's media proxy cache) can fetch the thumbnail while active.\n• The file is deleted when you leave the canvas, pause, hide activity, turn off previews, or quit."
-	message := notice
-	if i.preview.Region != nil && !i.preview.Region.Configured() {
-		message += "\n\nTip: Floating canvases capture automatically. For docked tabs, also choose \"Set up Canvas Area…\" in the tray menu."
+	hwnd, source, err := preview.FindPaintCaptureTarget(i.preview.ProcessNames, i.preview.Region)
+	if err != nil {
+		i.previewAlert(err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+		return
 	}
-	if i.previewAlert(message, windows.MB_OKCANCEL|windows.MB_DEFBUTTON2) {
-		i.controls.SetPreviewEnabled(true)
+
+	preview.BringToFront(hwnd)
+	pngBytes, err := preview.CaptureCanvas(hwnd, source, i.preview.Region)
+	if err != nil {
+		i.previewAlert("Could not capture canvas:\n\n"+err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+		return
 	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	n, err := i.preview.Manager.Upload(ctx, pngBytes)
+	cancel()
+	if err != nil {
+		i.previewAlert("Could not upload canvas preview:\n\n"+err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+		return
+	}
+
+	i.controls.SetPreviewEnabled(true)
+	i.previewAlert(
+		fmt.Sprintf("Canvas preview uploaded (%.1f KiB).\n\nDiscord will show it within ~15 seconds. Use \"Remove Canvas Preview\" anytime to delete it.", float64(n)/1024.0),
+		windows.MB_OK,
+	)
+}
+
+func (i *Icon) removePreviewNow() {
+	if i.preview.Manager == nil || i.dialogOpen {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	err := i.preview.Manager.Clear(ctx)
+	cancel()
+	if err != nil {
+		i.previewAlert("Could not remove canvas preview from Supabase:\n\n"+err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+		return
+	}
+	i.controls.SetPreviewEnabled(false)
+	i.previewAlert("Canvas preview removed from Supabase. Discord will revert to the CSP logo.", windows.MB_OK)
 }
 
 func (i *Icon) beginCanvasSetup() {
@@ -303,6 +339,11 @@ func (i *Icon) forgetPreviewConfig() {
 
 	if !i.previewAlert("Forget your saved Supabase Canvas Preview credentials from this PC?", windows.MB_OKCANCEL|windows.MB_DEFBUTTON2) {
 		return
+	}
+	if i.preview.Manager != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		_ = i.preview.Manager.Clear(ctx)
+		cancel()
 	}
 	if err := i.preview.Store.Forget(); err != nil {
 		i.previewAlert("Could not remove saved Supabase credentials.", windows.MB_OK|windows.MB_ICONERROR)

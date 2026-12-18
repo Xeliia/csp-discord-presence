@@ -65,30 +65,42 @@ func TestWindowsMenu(t *testing.T) {
 	if flags, _, _ := getState.Call(menuUnconfiguredPreview, setupPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
 		t.Fatal("missing setupPreview menu item")
 	}
-	if flags, _, _ := getState.Call(menuUnconfiguredPreview, togglePreview, 0); int32(flags) != -1 {
-		t.Fatal("togglePreview should not appear before configuration")
+	if flags, _, _ := getState.Call(menuUnconfiguredPreview, uploadPreview, 0); int32(flags) != -1 {
+		t.Fatal("uploadPreview should not appear before configuration")
 	}
 
 	if err := previewStore.Save(preview.Config{URL: "https://example.supabase.co", SecretKey: "sb_secret_test"}); err != nil {
 		t.Fatal(err)
 	}
 	c.SetPreviewConfigured(true)
-	c.SetPreviewEnabled(true)
 	menuConfiguredPreview := icon.buildMenu()
 	if menuConfiguredPreview == 0 {
 		t.Fatal("missing configured preview menu")
 	}
 	defer destroyMenu.Call(menuConfiguredPreview)
-	if flags, _, _ := getState.Call(menuConfiguredPreview, togglePreview, 0); int32(flags) == -1 || flags&mfChecked == 0 {
-		t.Fatal("expected checked togglePreview item", flags)
+	if flags, _, _ := getState.Call(menuConfiguredPreview, uploadPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("expected uploadPreview item", flags)
 	}
-	if flags, _, _ := getState.Call(menuConfiguredPreview, calibrateCanvas, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+	if flags, _, _ := getState.Call(menuConfiguredPreview, removePreview, 0); int32(flags) != -1 {
+		t.Fatal("removePreview should not appear before an active upload", flags)
+	}
+
+	c.SetPreviewEnabled(true)
+	menuActivePreview := icon.buildMenu()
+	if menuActivePreview == 0 {
+		t.Fatal("missing active preview menu")
+	}
+	defer destroyMenu.Call(menuActivePreview)
+	if flags, _, _ := getState.Call(menuActivePreview, removePreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("expected removePreview item once active", flags)
+	}
+	if flags, _, _ := getState.Call(menuActivePreview, calibrateCanvas, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
 		t.Fatal("expected calibrateCanvas item", flags)
 	}
-	if flags, _, _ := getState.Call(menuConfiguredPreview, forgetCanvas, 0); int32(flags) != -1 {
+	if flags, _, _ := getState.Call(menuActivePreview, forgetCanvas, 0); int32(flags) != -1 {
 		t.Fatal("forgetCanvas should not appear before calibration")
 	}
-	if flags, _, _ := getState.Call(menuConfiguredPreview, forgetPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+	if flags, _, _ := getState.Call(menuActivePreview, forgetPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
 		t.Fatal("expected forgetPreview item", flags)
 	}
 
