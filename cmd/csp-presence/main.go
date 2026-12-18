@@ -2,7 +2,7 @@
 
 package main
 
-//go:generate go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64 --manifest none --icon ../../assets/csp_logo.png --out rsrc
+//go:generate go run github.com/tc-hib/go-winres@v0.3.3 simply --arch amd64 --manifest none --icon ../../assets/app_logo.png --out rsrc
 
 import (
 	"context"
@@ -205,6 +205,7 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 			PreviewStore: previewStore,
 			RegionStore:  regionStore,
 			LogoPNG:      assets.LogoPNG,
+			AppLogoPNG:   assets.AppLogoPNG,
 		})
 		defer settingsSrv.Close()
 		// A missing path also prevents openHistory from making a tracker.

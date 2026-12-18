@@ -38,6 +38,7 @@ type Deps struct {
 	PreviewStore *preview.Store
 	RegionStore  *preview.RegionStore
 	LogoPNG      []byte
+	AppLogoPNG   []byte
 }
 
 // Server serves the embedded Settings UI on a random 127.0.0.1 port.
@@ -126,6 +127,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /app.css", http.FileServer(http.FS(sub)))
 	mux.Handle("GET /app.js", http.FileServer(http.FS(sub)))
 	mux.HandleFunc("GET /logo.png", s.handleLogo)
+	mux.HandleFunc("GET /app-logo.png", s.handleAppLogo)
 
 	mux.HandleFunc("GET /api/status", s.withAPIAuth(s.handleGetStatus))
 	mux.HandleFunc("GET /api/config", s.withAPIAuth(s.handleGetConfig))
@@ -182,6 +184,20 @@ func (s *Server) handleLogo(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = w.Write(s.deps.LogoPNG)
+}
+
+func (s *Server) handleAppLogo(w http.ResponseWriter, _ *http.Request) {
+	data := s.deps.AppLogoPNG
+	if len(data) == 0 {
+		data = s.deps.LogoPNG
+	}
+	if len(data) == 0 {
+		http.NotFound(w, nil)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(data)
 }
 
 func (s *Server) withAPIAuth(next http.HandlerFunc) http.HandlerFunc {
