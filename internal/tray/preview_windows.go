@@ -25,6 +25,8 @@ const (
 	canvasTimer   = 3
 	canvasHotkey  = 4
 	nimModify     = 1
+	nifInfo       = 0x10
+	niifInfo      = 0x1
 	wsChild       = 0x40000000
 	wsVisible     = 0x10000000
 	wsBorder      = 0x00800000
@@ -199,9 +201,9 @@ func (i *Icon) uploadPreviewNow() {
 	}
 
 	i.controls.SetPreviewEnabled(true)
-	i.previewAlert(
-		fmt.Sprintf("Canvas preview uploaded (%.1f KiB).\n\nDiscord will show it within ~15 seconds. Use \"Remove Canvas Preview\" anytime to delete it.", float64(n)/1024.0),
-		windows.MB_OK,
+	i.showBalloon(
+		"CSP Presence",
+		fmt.Sprintf("Canvas preview uploaded (%.1f KiB). Discord updates within ~15s.", float64(n)/1024.0),
 	)
 }
 
@@ -328,6 +330,24 @@ func (i *Icon) setTip(text string) {
 	clear(i.data.tip[:])
 	copy(i.data.tip[:], windows.StringToUTF16(text))
 	i.shell(nimModify)
+}
+
+func (i *Icon) showBalloon(title, message string) {
+	if i.data.window == 0 {
+		return
+	}
+	origFlags := i.data.flags
+	i.data.flags = nifMessage | nifIcon | nifTip | nifShowTip | nifInfo
+	i.data.infoFlags = niifInfo
+	clear(i.data.title[:])
+	clear(i.data.info[:])
+	copy(i.data.title[:], windows.StringToUTF16(title))
+	copy(i.data.info[:], windows.StringToUTF16(message))
+	i.shell(nimModify)
+	i.data.flags = origFlags
+	i.data.infoFlags = 0
+	clear(i.data.title[:])
+	clear(i.data.info[:])
 }
 
 func (i *Icon) forgetPreviewConfig() {
