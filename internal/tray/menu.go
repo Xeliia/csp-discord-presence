@@ -22,6 +22,7 @@ const (
 	forgetPreview
 	calibrateCanvas
 	forgetCanvas
+	openSettings
 )
 
 type item struct {

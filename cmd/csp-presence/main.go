@@ -17,12 +17,14 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Xeliia/csp-discord-presence/assets"
 	"github.com/Xeliia/csp-discord-presence/internal/activity"
 	"github.com/Xeliia/csp-discord-presence/internal/app"
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"github.com/Xeliia/csp-discord-presence/internal/preview"
+	"github.com/Xeliia/csp-discord-presence/internal/settingsui"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 	"github.com/Xeliia/csp-discord-presence/internal/tray"
@@ -195,12 +197,23 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		defer cancel()
 		controls := app.NewControls(opts.Discord.Enabled, opts.Tracking.Enabled)
 		controls.SetPreviewConfigured(previewStore.Configured())
+		settingsSrv := settingsui.New(settingsui.Deps{
+			ConfigPath:   opts.path,
+			HistoryPath:  path,
+			Version:      "v0.5+",
+			Controls:     controls,
+			PreviewStore: previewStore,
+			RegionStore:  regionStore,
+			LogoPNG:      assets.LogoPNG,
+		})
+		defer settingsSrv.Close()
 		// A missing path also prevents openHistory from making a tracker.
 		icon, err := tray.Start(controls, path, cancel, setup, tray.PreviewSetup{
 			Store:        previewStore,
 			Region:       regionStore,
 			Manager:      previewMgr,
 			ProcessNames: opts.Process.Names,
+			OpenSettings: settingsSrv.Open,
 		})
 		if err != nil {
 			return fmt.Errorf("could not create the tray icon: %w. Try -tray=false for console mode", err)

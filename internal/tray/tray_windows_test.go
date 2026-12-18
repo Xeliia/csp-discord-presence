@@ -56,12 +56,15 @@ func TestWindowsMenu(t *testing.T) {
 	previewDir := t.TempDir()
 	previewStore := preview.OpenStore(previewDir)
 	regionStore := preview.OpenRegionStore(previewDir)
-	icon.preview = PreviewSetup{Store: previewStore, Region: regionStore}
+	icon.preview = PreviewSetup{Store: previewStore, Region: regionStore, OpenSettings: func() error { return nil }}
 	menuUnconfiguredPreview := icon.buildMenu()
 	if menuUnconfiguredPreview == 0 {
 		t.Fatal("missing unconfigured preview menu")
 	}
 	defer destroyMenu.Call(menuUnconfiguredPreview)
+	if flags, _, _ := getState.Call(menuUnconfiguredPreview, openSettings, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("missing openSettings menu item")
+	}
 	if flags, _, _ := getState.Call(menuUnconfiguredPreview, setupPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
 		t.Fatal("missing setupPreview menu item")
 	}

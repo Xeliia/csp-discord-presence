@@ -19,6 +19,7 @@ type PreviewSetup struct {
 	Region       *preview.RegionStore
 	Manager      *preview.Manager
 	ProcessNames []string
+	OpenSettings func() error
 }
 
 const (

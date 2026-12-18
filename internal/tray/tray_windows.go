@@ -305,6 +305,9 @@ func (i *Icon) buildMenu() uintptr {
 		}
 		entries = slices.Insert(entries, len(entries)-2, options...)
 	}
+	if i.preview.OpenSettings != nil {
+		entries = slices.Insert(entries, len(entries)-2, item{label: "Settings…", command: openSettings})
+	}
 	for _, entry := range entries {
 		var flags uintptr
 		switch {
@@ -368,6 +371,15 @@ func (i *Icon) dispatch(selected uintptr) {
 	case forgetCanvas:
 		i.cancelSetup()
 		i.forgetCanvasConfig()
+	case openSettings:
+		i.cancelSetup()
+		if fn := i.preview.OpenSettings; fn != nil {
+			go func() {
+				if err := fn(); err != nil {
+					i.previewAlert("Could not open Settings window:\n\n"+err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+				}
+			}()
+		}
 	case quit:
 		i.exit()
 	}
