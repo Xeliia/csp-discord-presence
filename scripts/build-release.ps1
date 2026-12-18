@@ -2,6 +2,7 @@
 # Never supply a client secret, bot token or Discord user credentials.
 param(
     [string]$ApplicationId = $env:CSP_RELEASE_APP_ID,
+    [string]$LogoAssetKey = $env:CSP_RELEASE_LOGO_ASSET,
     [switch]$Unconfigured
 )
 $ErrorActionPreference = 'Stop'
@@ -12,6 +13,12 @@ if (!$Unconfigured) {
         throw 'Supply a numeric public -ApplicationId or CSP_RELEASE_APP_ID. For a build without a default, pass -Unconfigured.'
     }
     $flags += " -X main.defaultAppID=$ApplicationId"
+    if ($LogoAssetKey) {
+        if ($LogoAssetKey -cnotmatch '^[a-zA-Z0-9_-]{1,128}\z') {
+            throw 'LogoAssetKey must match ^[a-zA-Z0-9_-]{1,128}$'
+        }
+        $flags += " -X main.defaultLogo=$LogoAssetKey"
+    }
 }
 $oldCGO = $env:CGO_ENABLED
 $oldOS = $env:GOOS

@@ -29,8 +29,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Optionally set at build time with -ldflags "-X main.defaultAppID=...".
-var defaultAppID string
+// Optionally set at build time with -ldflags "-X main.defaultAppID=... -X main.defaultLogo=...".
+var (
+	defaultAppID string
+	defaultLogo  string
+)
 
 func main() {
 	// The release uses the GUI subsystem. Reuse the calling terminal for

@@ -107,6 +107,7 @@ func parseOptions(args []string) (options, error) {
 	}
 	// Only explicitly supplied flags override the file, including explicit false.
 	o.appID = cmp.Or(o.appID, os.Getenv("CSP_DISCORD_APP_ID"), cfg.Discord.AppID, defaultAppID)
+	cfg.Discord.Logo = cmp.Or(cfg.Discord.Logo, defaultLogo)
 	idle := time.Duration(cfg.Activity.IdleMinutes) * time.Minute
 	userSpecified := false
 	fs.Visit(func(f *flag.Flag) {
