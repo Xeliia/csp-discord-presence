@@ -22,6 +22,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [known-issues.md](./known-issues.md) | Current limitations, practical workarounds, proposed fixes, shared Discord ID and memory measurements |
 | [quality-of-life.md](./quality-of-life.md) | OCR safeguards, local project IDs, private history, session edits and retry verification |
 | [phase-6a-tray.md](./phase-6a-tray.md) | Windows notification icon, privacy, pause, local daily stats, memory checks and exit |
+| [canvas-preview.md](./canvas-preview.md) | Opt-in BYO Supabase Canvas Preview architecture, decisions, and live verification |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
@@ -40,6 +41,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 - **Reliability and privacy** — [Automated checks](./quality-of-life.md) cover confirmed OCR changes, background expiry, SQLite retries, private history and previewed session moves and deletions.
 - **Phase 6A preview** — [Tray controls](./phase-6a-tray.md) are the default in v0.1.1. Use `-tray=false` for console diagnostics. Other Phase 6 work is still pending.
 - **Source follow-up** — [Clip Studio Start and edited titles](./phase-6a-tray.md#clip-studio-start-and-edited-titles) adds a main menu card, consistent background and idle labels, and a fix for docked names dropped after edits.
+- **Canvas Preview (BYO Supabase)** — [Design & live verification](./canvas-preview.md) adds manual on-demand canvas snapshot uploads (`Upload / Update / Remove Canvas Preview`), 2-corner docked `Canvas Area` calibration (`Ctrl+Shift+F9`), bottom-right CSP logo badge (`small_image`), and 30-minute background docked canvas retention.
 
 ## Quick Commands (Windows / PowerShell)
 

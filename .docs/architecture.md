@@ -89,7 +89,8 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
 |---|---|---|
 | `cmd/csp-presence` | Entrypoint, option precedence, explicit login registration, Windows named mutex (`Local\CSPPresenceSingleton`), signal/shutdown wiring | Windows |
 | `internal/app` | Main tick loop, dormant vs active polling intervals, sleep/hibernate gap guard | No |
-| `internal/tray` | Notification icon, menu labels and actions, console detachment | Native events on Windows |
+| `internal/tray` | Notification icon, menu labels and actions, console detachment, BYO Supabase & Canvas Area calibration | Native events on Windows |
+| `internal/preview` | Optional BYO Supabase Storage client, in-memory PNG thumbnail capture/downscaling, region store, crash cleanup | Capture: Yes (`_windows.go`) |
 | `internal/monitor` | Process detection, foreground/main window inspection, pure `EvaluateState()` | Process/Window: Yes (`_windows.go`); State: No |
 | `internal/document` | Canvas selection, native title parser, optional title recognition and a separately calibrated [Work time row](phase-6a-tray.md#v05-paint-work-time). No artwork files are read. | OCR on Windows |
 | `internal/activity` | `GetLastInputInfo` wrapper returning elapsed time since last user input | Yes (`_windows.go`) |
@@ -112,7 +113,7 @@ An inconclusive reading while Paint runs yields an empty `ActivityState` sentine
    - Match the optional Discord username on READY before sending activity. Pin the selected account ID in memory for the current run. Close mismatched pipes without setting or clearing activity.
    - Text fields are capped at 128 bytes.
    - Rate limit is ~1 `SET_ACTIVITY` update per 15s—always diff payloads before sending.
-   - Images require pre-uploaded Discord Developer Portal asset keys or public HTTPS URLs (no local file paths).
+   - Images require pre-uploaded Discord Developer Portal asset keys or public HTTPS URLs (no local file paths). Optional Canvas Preview uploads an in-memory PNG (`<= 256 KiB`) on demand to the user's own non-listable `csp-previews` Supabase bucket (`<32hex>.png`, ~115-char URL) and sets `small_image` to `Presenter.Logo` when configured.
 5. **Lifecycle modes:**
    - Default (`exit_when_csp_closes = false`): Resident lightweight watcher polling lazily (every ~5s) while CSP is closed, ramping up when CSP starts.
    - Optional (`exit_when_csp_closes = true`) waits for the first successful Paint detection, then exits after a confirmed closure.
