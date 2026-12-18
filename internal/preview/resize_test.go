@@ -110,3 +110,46 @@ func TestEncodeSnapshotJPEGAspectAndClamp(t *testing.T) {
 		t.Fatal("expected error for invalid dimensions")
 	}
 }
+
+func benchmarkBGRA(w, h int) []byte {
+	bgra := make([]byte, w*h*4)
+	var state uint32 = 0x12345678
+	for i := 0; i < len(bgra); i += 4 {
+		state = state*1664525 + 1013904223
+		bgra[i] = byte((i / 4) & 0xff)
+		bgra[i+1] = byte(((i / 4) >> 4) & 0xff)
+		bgra[i+2] = byte((state >> 20) & 0x3f)
+		bgra[i+3] = 255
+	}
+	return bgra
+}
+
+func BenchmarkEncodeThumbnailPNG(b *testing.B) {
+	bgra := benchmarkBGRA(1920, 1080)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		out, err := EncodeThumbnailPNG(bgra, 1920, 1080)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if len(out) == 0 {
+			b.Fatal("empty png")
+		}
+	}
+}
+
+func BenchmarkEncodeSnapshotJPEG(b *testing.B) {
+	bgra := benchmarkBGRA(1920, 1080)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		out, err := EncodeSnapshotJPEG(bgra, 1920, 1080, 1280)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if len(out) == 0 {
+			b.Fatal("empty jpeg")
+		}
+	}
+}

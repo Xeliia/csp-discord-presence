@@ -83,16 +83,32 @@ func (r *Runner) Run(ctx context.Context) {
 	if r.Controls != nil {
 		wake = r.Controls.wake
 	}
+	timer := time.NewTimer(time.Hour)
+	if !timer.Stop() {
+		select {
+		case <-timer.C:
+		default:
+		}
+	}
+	defer timer.Stop()
+
 	for ctx.Err() == nil {
 		delay := r.poll(ctx, time.Now)
 		if r.ExitOnClose && r.seenPaint && r.state == monitor.StateCSPClosed {
 			return
 		}
+		timer.Reset(delay)
 		select {
 		case <-ctx.Done():
 			return
 		case <-wake:
-		case <-time.After(delay):
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
 		}
 	}
 }

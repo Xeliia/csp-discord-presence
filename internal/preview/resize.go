@@ -21,16 +21,25 @@ func EncodeThumbnailPNG(bgra []byte, srcW, srcH int) ([]byte, error) {
 		return nil, fmt.Errorf("capture buffer too short: got %d, need %d", len(bgra), srcW*srcH*4)
 	}
 
-	enc := png.Encoder{CompressionLevel: png.BestCompression}
+	defaultEnc := png.Encoder{CompressionLevel: png.DefaultCompression}
+	bestEnc := png.Encoder{CompressionLevel: png.BestCompression}
+	var buf bytes.Buffer
 	for _, maxSide := range thumbnailSides {
 		dstW, dstH := fitBounds(srcW, srcH, maxSide)
 		img := downsampleBGRA(bgra, srcW, srcH, dstW, dstH)
-		var buf bytes.Buffer
-		if err := enc.Encode(&buf, img); err != nil {
+		buf.Reset()
+		if err := defaultEnc.Encode(&buf, img); err != nil {
 			return nil, err
 		}
 		if buf.Len() <= MaxImageBytes {
-			return buf.Bytes(), nil
+			return bytes.Clone(buf.Bytes()), nil
+		}
+		buf.Reset()
+		if err := bestEnc.Encode(&buf, img); err != nil {
+			return nil, err
+		}
+		if buf.Len() <= MaxImageBytes {
+			return bytes.Clone(buf.Bytes()), nil
 		}
 	}
 	return nil, fmt.Errorf("thumbnail exceeds %d byte limit even at smallest size", MaxImageBytes)
@@ -71,14 +80,18 @@ func fitBounds(srcW, srcH, maxSide int) (int, int) {
 	return dstW, dstH
 }
 
-func downsampleBGRA(bgra []byte, srcW, srcH, dstW, dstH int) *image.NRGBA {
-	img := image.NewNRGBA(image.Rect(0, 0, dstW, dstH))
+func downsampleBGRA(bgra []byte, srcW, srcH, dstW, dstH int) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
+	srcStride := srcW * 4
+	dstStride := img.Stride
+	pix := img.Pix
 	for dy := 0; dy < dstH; dy++ {
 		sy0 := (dy * srcH) / dstH
 		sy1 := ((dy + 1) * srcH) / dstH
 		if sy1 <= sy0 {
 			sy1 = min(srcH, sy0+1)
 		}
+		dstRow := dy * dstStride
 		for dx := 0; dx < dstW; dx++ {
 			sx0 := (dx * srcW) / dstW
 			sx1 := ((dx + 1) * srcW) / dstW
@@ -87,20 +100,22 @@ func downsampleBGRA(bgra []byte, srcW, srcH, dstW, dstH int) *image.NRGBA {
 			}
 			var rSum, gSum, bSum, count int
 			for sy := sy0; sy < sy1; sy++ {
-				rowOff := sy * srcW * 4
-				for sx := sx0; sx < sx1; sx++ {
-					i := rowOff + sx*4
-					bSum += int(bgra[i])
-					gSum += int(bgra[i+1])
-					rSum += int(bgra[i+2])
+				rowOff := sy * srcStride
+				end := rowOff + sx1*4
+				for p := rowOff + sx0*4; p < end; p += 4 {
+					_ = bgra[p+2]
+					bSum += int(bgra[p])
+					gSum += int(bgra[p+1])
+					rSum += int(bgra[p+2])
 					count++
 				}
 			}
-			off := dy*img.Stride + dx*4
-			img.Pix[off] = uint8(rSum / count)
-			img.Pix[off+1] = uint8(gSum / count)
-			img.Pix[off+2] = uint8(bSum / count)
-			img.Pix[off+3] = 255
+			off := dstRow + dx*4
+			_ = pix[off+3]
+			pix[off] = uint8(rSum / count)
+			pix[off+1] = uint8(gSum / count)
+			pix[off+2] = uint8(bSum / count)
+			pix[off+3] = 255
 		}
 	}
 	return img

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"runtime/debug"
 	"time"
 	"unsafe"
 
@@ -185,6 +186,7 @@ func CapturePaintWindowSnapshot(exeNames []string) (jpegBytes []byte, winW, winH
 		return nil, 0, 0, errors.New("Paint window is too small to capture")
 	}
 
+	defer debug.FreeOSMemory()
 	bgra, err := readWindowRegionBGRA(mainWin.HWND, wr, 0, 0, winW, winH)
 	if err != nil {
 		return nil, 0, 0, err
@@ -270,6 +272,7 @@ func CaptureCanvas(hwnd uintptr, source string, store *RegionStore) ([]byte, err
 		return nil, ErrWindowOccluded
 	}
 
+	defer debug.FreeOSMemory()
 	bgra, err := readWindowRegionBGRA(hwnd, wr, relX, relY, width, height)
 	if err != nil {
 		return nil, err

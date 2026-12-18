@@ -628,10 +628,17 @@
   });
 
   async function refreshStatus() {
+    if (document.hidden) return;
     try {
       renderStatus(await api('GET', '/api/status'));
     } catch (_) {}
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      refreshStatus();
+    }
+  });
 
   async function init() {
     try {
