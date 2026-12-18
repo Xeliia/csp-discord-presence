@@ -19,6 +19,8 @@ const (
 	setupPreview
 	togglePreview
 	forgetPreview
+	calibrateCanvas
+	forgetCanvas
 )
 
 type item struct {

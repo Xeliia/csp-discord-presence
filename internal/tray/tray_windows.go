@@ -102,11 +102,14 @@ type Icon struct {
 	data       iconData
 	taskbar    uintptr
 	done       chan struct{}
-	displaying bool
-	work       WorkSetup
-	preview    PreviewSetup
-	selecting  bool
-	dialogOpen bool
+	displaying    bool
+	work          WorkSetup
+	preview       PreviewSetup
+	selecting     bool
+	dialogOpen    bool
+	canvasStep    int
+	canvasTopLeft point
+	canvasHWND    uintptr
 }
 
 func Start(controls *app.Controls, history string, exit func(), work WorkSetup, preview PreviewSetup) (*Icon, error) {
@@ -223,12 +226,17 @@ func windowProc(hwnd, id, w, l uintptr) uintptr {
 			if w == setupTimer && i.selecting {
 				i.cancelSetup()
 				i.notify("Selection expired. Choose Set up Paint Work time to try again.", windows.MB_OK)
+			} else if w == canvasTimer && i.canvasStep > 0 {
+				i.cancelCanvasSetup()
+				i.previewAlert("Canvas Area selection expired. Choose Set up Canvas Area to try again.", windows.MB_OK)
 			}
 			return 0
 		case wmHotkey:
 			if w == setupHotkey && i.selecting {
 				i.cancelSetup()
 				i.finishSetup()
+			} else if w == canvasHotkey && i.canvasStep > 0 {
+				i.handleCanvasHotkey()
 			}
 			return 0
 		case wmIcon:
@@ -269,11 +277,21 @@ func (i *Icon) buildMenu() uintptr {
 	if i.preview.Store != nil && status.Discord && !status.Paused {
 		var options []item
 		if status.PreviewConfigured {
-			options = []item{
-				{label: "Share Canvas Preview", command: togglePreview, checked: status.PreviewEnabled},
-				{label: "Update Supabase Preview…", command: setupPreview},
-				{label: "Forget Supabase Preview…", command: forgetPreview},
+			options = []item{{label: "Share Canvas Preview", command: togglePreview, checked: status.PreviewEnabled}}
+			if i.preview.Region != nil {
+				areaLabel := "Set up Canvas Area…"
+				if i.preview.Region.Configured() {
+					areaLabel = "Update Canvas Area…"
+				}
+				options = append(options, item{label: areaLabel, command: calibrateCanvas})
+				if i.preview.Region.Configured() {
+					options = append(options, item{label: "Forget Canvas Area…", command: forgetCanvas})
+				}
 			}
+			options = append(options,
+				item{label: "Update Supabase Preview…", command: setupPreview},
+				item{label: "Forget Supabase Preview…", command: forgetPreview},
+			)
 		} else {
 			options = []item{{label: "Set up Canvas Preview (Supabase)…", command: setupPreview}}
 		}
@@ -333,6 +351,11 @@ func (i *Icon) dispatch(selected uintptr) {
 	case forgetPreview:
 		i.cancelSetup()
 		i.forgetPreviewConfig()
+	case calibrateCanvas:
+		i.beginCanvasSetup()
+	case forgetCanvas:
+		i.cancelSetup()
+		i.forgetCanvasConfig()
 	case quit:
 		i.exit()
 	}

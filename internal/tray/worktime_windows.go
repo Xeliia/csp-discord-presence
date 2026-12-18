@@ -58,6 +58,7 @@ func (i *Icon) cancelSetup() {
 		unregisterHotkey.Call(i.data.window, setupHotkey)
 		i.selecting = false
 	}
+	i.cancelCanvasSetup()
 }
 
 func (i *Icon) finishSetup() {

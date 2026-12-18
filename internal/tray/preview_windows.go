@@ -15,10 +15,14 @@ import (
 )
 
 type PreviewSetup struct {
-	Store *preview.Store
+	Store  *preview.Store
+	Region *preview.RegionStore
 }
 
 const (
+	canvasTimer   = 3
+	canvasHotkey  = 4
+	nimModify     = 1
 	wsChild       = 0x40000000
 	wsVisible     = 0x10000000
 	wsBorder      = 0x00800000
@@ -171,9 +175,123 @@ func (i *Icon) togglePreviewSharing() {
 	defer func() { i.dialogOpen = false }()
 
 	const notice = "Enable Canvas Preview for this run?\n\nWhen active, a single compressed PNG thumbnail of your canvas is uploaded to your configured Supabase Storage bucket when you enter a canvas and shared via Discord Rich Presence.\n\n• Anyone who sees your Discord activity (and Discord's media proxy cache) can fetch the thumbnail while active.\n• The file is deleted when you leave the canvas, pause, hide activity, turn off previews, or quit."
-	if i.previewAlert(notice, windows.MB_OKCANCEL|windows.MB_DEFBUTTON2) {
+	message := notice
+	if i.preview.Region != nil && !i.preview.Region.Configured() {
+		message += "\n\nTip: Floating canvases capture automatically. For docked tabs, also choose \"Set up Canvas Area…\" in the tray menu."
+	}
+	if i.previewAlert(message, windows.MB_OKCANCEL|windows.MB_DEFBUTTON2) {
 		i.controls.SetPreviewEnabled(true)
 	}
+}
+
+func (i *Icon) beginCanvasSetup() {
+	i.cancelSetup()
+	if i.preview.Region == nil || i.dialogOpen {
+		return
+	}
+	i.dialogOpen = true
+	ok := i.previewAlert(
+		"Open a docked drawing in Clip Studio Paint.\n\nAfter clicking OK:\n1. Focus Paint, point inside the TOP-LEFT corner of your canvas, and press Ctrl+Shift+F9.\n2. Point inside the BOTTOM-RIGHT corner of your canvas and press Ctrl+Shift+F9.\n\nOnly the area inside those two points will be captured. Re-run this if you resize Paint or change panel layout.",
+		windows.MB_OKCANCEL,
+	)
+	i.dialogOpen = false
+	if !ok {
+		return
+	}
+	if reg, _, _ := registerHotkey.Call(i.data.window, canvasHotkey, 0x4006, 0x78); reg == 0 {
+		i.previewAlert("Ctrl+Shift+F9 is unavailable. Check for a shortcut conflict and try again.", windows.MB_OK)
+		return
+	}
+	i.canvasStep = 1
+	i.canvasHWND = 0
+	i.setTip("CSP Presence · Point at canvas TOP-LEFT and press Ctrl+Shift+F9")
+	if id, _, _ := setTimer.Call(i.data.window, canvasTimer, 60000, 0); id == 0 {
+		i.cancelCanvasSetup()
+		i.previewAlert("Could not start Canvas Area selection. Try again.", windows.MB_OK)
+	}
+}
+
+func (i *Icon) cancelCanvasSetup() {
+	if i.canvasStep > 0 {
+		killTimer.Call(i.data.window, canvasTimer)
+		unregisterHotkey.Call(i.data.window, canvasHotkey)
+		i.canvasStep = 0
+		i.canvasHWND = 0
+		i.setTip("CSP Presence · Click for controls")
+	}
+}
+
+func (i *Icon) handleCanvasHotkey() {
+	if i.canvasStep == 0 || i.preview.Region == nil {
+		return
+	}
+	var at point
+	if ok, _, _ := getCursor.Call(uintptr(unsafe.Pointer(&at))); ok == 0 {
+		i.cancelCanvasSetup()
+		return
+	}
+	hwnd, ok := preview.ForegroundPaintWindow()
+	if !ok {
+		i.cancelCanvasSetup()
+		i.previewAlert("Focus Clip Studio Paint's main window first, then choose Set up Canvas Area again.", windows.MB_OK)
+		return
+	}
+	if i.canvasStep == 1 {
+		i.canvasHWND = hwnd
+		i.canvasTopLeft = at
+		i.canvasStep = 2
+		i.setTip("CSP Presence · Point at canvas BOTTOM-RIGHT and press Ctrl+Shift+F9")
+		setTimer.Call(i.data.window, canvasTimer, 60000, 0)
+		return
+	}
+
+	topLeft, expectedHWND := i.canvasTopLeft, i.canvasHWND
+	i.cancelCanvasSetup()
+	if hwnd != expectedHWND {
+		i.previewAlert("Paint window changed during selection. Choose Set up Canvas Area again.", windows.MB_OK)
+		return
+	}
+	reg, err := preview.RegionFromScreenPoints(hwnd, int(topLeft.x), int(topLeft.y), int(at.x), int(at.y))
+	if err != nil {
+		i.previewAlert(err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+		return
+	}
+	i.dialogOpen = true
+	confirmed := i.previewAlert(
+		fmt.Sprintf("Save docked Canvas Area (%d × %d px inside %d × %d Paint window)?\n\nPaint toolbars and panels outside this rectangle will not be captured.", reg.Width, reg.Height, reg.WinWidth, reg.WinHeight),
+		windows.MB_OKCANCEL,
+	)
+	i.dialogOpen = false
+	if !confirmed {
+		return
+	}
+	if err := i.preview.Region.Save(reg); err != nil {
+		i.previewAlert("Could not save Canvas Area:\n\n"+err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+	}
+}
+
+func (i *Icon) forgetCanvasConfig() {
+	if i.preview.Region == nil || i.dialogOpen {
+		return
+	}
+	i.dialogOpen = true
+	defer func() { i.dialogOpen = false }()
+
+	if !i.previewAlert("Forget your saved docked Canvas Area bounds?", windows.MB_OKCANCEL|windows.MB_DEFBUTTON2) {
+		return
+	}
+	if err := i.preview.Region.Forget(); err != nil {
+		i.previewAlert("Could not remove saved Canvas Area.", windows.MB_OK|windows.MB_ICONERROR)
+	}
+}
+
+func (i *Icon) setTip(text string) {
+	if i.data.window == 0 {
+		return
+	}
+	clear(i.data.tip[:])
+	copy(i.data.tip[:], windows.StringToUTF16(text))
+	i.shell(nimModify)
 }
 
 func (i *Icon) forgetPreviewConfig() {

@@ -53,8 +53,10 @@ func TestWindowsMenu(t *testing.T) {
 		t.Fatal("forget before calibration")
 	}
 
-	previewStore := preview.OpenStore(t.TempDir())
-	icon.preview = PreviewSetup{Store: previewStore}
+	previewDir := t.TempDir()
+	previewStore := preview.OpenStore(previewDir)
+	regionStore := preview.OpenRegionStore(previewDir)
+	icon.preview = PreviewSetup{Store: previewStore, Region: regionStore}
 	menuUnconfiguredPreview := icon.buildMenu()
 	if menuUnconfiguredPreview == 0 {
 		t.Fatal("missing unconfigured preview menu")
@@ -80,8 +82,26 @@ func TestWindowsMenu(t *testing.T) {
 	if flags, _, _ := getState.Call(menuConfiguredPreview, togglePreview, 0); int32(flags) == -1 || flags&mfChecked == 0 {
 		t.Fatal("expected checked togglePreview item", flags)
 	}
+	if flags, _, _ := getState.Call(menuConfiguredPreview, calibrateCanvas, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("expected calibrateCanvas item", flags)
+	}
+	if flags, _, _ := getState.Call(menuConfiguredPreview, forgetCanvas, 0); int32(flags) != -1 {
+		t.Fatal("forgetCanvas should not appear before calibration")
+	}
 	if flags, _, _ := getState.Call(menuConfiguredPreview, forgetPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
 		t.Fatal("expected forgetPreview item", flags)
+	}
+
+	if err := regionStore.Save(preview.Region{X: 100, Y: 80, Width: 800, Height: 600, WinWidth: 1920, WinHeight: 1080}); err != nil {
+		t.Fatal(err)
+	}
+	menuWithRegion := icon.buildMenu()
+	if menuWithRegion == 0 {
+		t.Fatal("missing configured preview+region menu")
+	}
+	defer destroyMenu.Call(menuWithRegion)
+	if flags, _, _ := getState.Call(menuWithRegion, forgetCanvas, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("expected forgetCanvas after region calibration", flags)
 	}
 
 	icon.dispatch(quit)
