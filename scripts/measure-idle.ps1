@@ -18,6 +18,7 @@ try {
     $argsList = '-duration ' + ($Samples * 2 + 5) + 's -config "' + $config + '"'
     if ($Tray) { $argsList += ' -tray' } else { $argsList += ' -tray=false' }
     $watcher = Start-Process -FilePath $exe -ArgumentList $argsList -WindowStyle Hidden -PassThru -RedirectStandardOutput $log
+    $null = $watcher.Handle
     Start-Sleep -Seconds 2
     $watcher.Refresh()
     if ($watcher.HasExited) { throw 'Watcher stopped early. Close any other instance and try again.' }
