@@ -282,11 +282,17 @@
         <section class="panel" data-panel="preview">
           <header class="panel-header">
             <h1>Canvas Preview</h1>
-            <p class="lead">Share a cropped snapshot of your current artwork on Discord using your own free Supabase Storage bucket.</p>
+            <p class="lead">Share a cropped snapshot of your artwork on Discord using your own free Supabase Storage bucket. Nothing is captured automatically while you draw.</p>
           </header>
 
           <div class="card">
-            <h2>Current setup status</h2>
+            <div class="card-head">
+              <h2>Status &amp; quick actions</h2>
+              <div class="pill-group">
+                <button class="btn-primary" id="pv-btn-upload" type="button" disabled>Upload Canvas Preview</button>
+                <button class="btn-secondary" id="pv-btn-remove" type="button" disabled>Remove Preview</button>
+              </div>
+            </div>
             <div class="stat-grid">
               <div class="stat">
                 <span class="stat-label">BYO Supabase credentials</span>
@@ -301,18 +307,127 @@
                 <strong id="pv-active-status">Checking…</strong>
               </div>
             </div>
+            <div class="inline-status hidden" id="pv-action-status"></div>
             <p class="hint">
-              Manual uploads only: CSP Presence never captures or uploads frames automatically while you draw. Use
-              <strong>Upload Canvas Preview</strong> / <strong>Remove Canvas Preview</strong> from the tray menu whenever you want to update Discord.
+              Floating canvas windows are detected automatically. If you draw inside a docked tab, define your Canvas Area below once per window layout so toolbars and palettes stay excluded.
             </p>
           </div>
 
           <div class="card">
-            <h2>Visual Canvas Area picker (coming next)</h2>
-            <p class="hint">
-              Right now you can configure Supabase and calibrate your docked Canvas Area from the tray menu (<strong>Set up Canvas Preview (Supabase)…</strong> and <strong>Set up Canvas Area…</strong> with <code>Ctrl+Shift+F9</code>).
-              The next update adds an interactive Paint window snapshot viewer right here so you can drag-select your canvas area visually.
+            <div class="card-head">
+              <div>
+                <h2>Visual Canvas Area picker (docked tabs)</h2>
+                <p class="card-sub" id="pv-win-dims">No Paint snapshot captured yet — screenshots stay strictly in memory.</p>
+              </div>
+              <button class="btn-secondary" id="pv-btn-capture" type="button">Capture Paint Window</button>
+            </div>
+
+            <div class="workspace-stage" id="pv-stage">
+              <div class="workspace-placeholder" id="pv-stage-empty">
+                <strong>Click “Capture Paint Window” to take a one-shot screenshot of Clip Studio Paint</strong>
+                <span>Drag the highlighted orange frame over just your drawing canvas—like configuring a tablet active area—then click Save Canvas Area.</span>
+              </div>
+              <div class="workspace-viewport hidden" id="pv-viewport">
+                <img id="pv-snapshot-img" alt="Clip Studio Paint window snapshot" draggable="false">
+                <div class="crop-box" id="pv-crop-box">
+                  <span class="crop-badge" id="pv-crop-badge">0 × 0</span>
+                  <div class="crop-handle nw" data-handle="nw" title="Resize top-left"></div>
+                  <div class="crop-handle ne" data-handle="ne" title="Resize top-right"></div>
+                  <div class="crop-handle sw" data-handle="sw" title="Resize bottom-left"></div>
+                  <div class="crop-handle se" data-handle="se" title="Resize bottom-right"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="workspace-footer">
+              <div class="workspace-controls">
+                <div class="coord-grid">
+                  <label class="coord-field">
+                    <span>X</span>
+                    <input id="pv-reg-x" type="number" min="0" step="1" class="input input-coord">
+                  </label>
+                  <label class="coord-field">
+                    <span>Y</span>
+                    <input id="pv-reg-y" type="number" min="0" step="1" class="input input-coord">
+                  </label>
+                  <label class="coord-field">
+                    <span>Width</span>
+                    <input id="pv-reg-w" type="number" min="64" step="1" class="input input-coord">
+                  </label>
+                  <label class="coord-field">
+                    <span>Height</span>
+                    <input id="pv-reg-h" type="number" min="64" step="1" class="input input-coord">
+                  </label>
+                </div>
+                <div class="pill-group">
+                  <button class="btn-orange" id="pv-btn-save-region" type="button" disabled>Save Canvas Area</button>
+                  <button class="btn-secondary" id="pv-btn-center-region" type="button" disabled>Center Box</button>
+                  <button class="btn-danger-outline" id="pv-btn-forget-region" type="button" disabled>Forget Canvas Area</button>
+                </div>
+                <div class="inline-status hidden" id="pv-region-msg"></div>
+              </div>
+
+              <div class="crop-preview-card">
+                <span class="stat-label">Discord thumbnail preview</span>
+                <div class="crop-thumb-wrap">
+                  <canvas id="pv-crop-canvas" width="136" height="136"></canvas>
+                  <img src="/logo.png" alt="" class="crop-thumb-badge" title="CSP logo badge">
+                </div>
+                <span class="crop-preview-meta" id="pv-crop-meta">Capture Paint to preview</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>BYO Supabase Storage</h2>
+            <p class="hint" style="margin-top:0;margin-bottom:12px;">
+              Credentials are validated directly against your dedicated Supabase project and saved privately on this PC (<code>%LOCALAPPDATA%\CSPPresence</code>).
             </p>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="pv-supa-url">Supabase Project URL</label>
+                <p>From Supabase Settings → Data API (e.g. <code>https://your-ref.supabase.co</code>).</p>
+              </div>
+              <input id="pv-supa-url" type="url" class="input input-wide" placeholder="https://xxxxxxxxxxxx.supabase.co">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="pv-supa-key">Secret key</label>
+                <p>Required only to upload and delete the single preview PNG cleanly from your PC.</p>
+              </div>
+              <input id="pv-supa-key" type="password" class="input input-wide" autocomplete="off" placeholder="sb_secret_...">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="pv-supa-bucket">Storage bucket</label>
+                <p>Defaults to <code>csp-previews</code> (must be <code>public = true</code> with zero <code>storage.objects</code> policies).</p>
+              </div>
+              <input id="pv-supa-bucket" type="text" class="input" placeholder="csp-previews">
+            </div>
+            <div class="supa-actions">
+              <div class="pill-group">
+                <button class="btn-primary" id="pv-btn-save-supa" type="button">Save &amp; Test</button>
+                <button class="btn-danger-outline" id="pv-btn-forget-supa" type="button" disabled>Forget credentials</button>
+              </div>
+              <div class="inline-status hidden" id="pv-supa-msg"></div>
+            </div>
+
+            <details class="sql-details">
+              <summary>One-time Supabase SQL setup (run in Supabase SQL Editor)</summary>
+              <div class="sql-box-wrap">
+                <pre class="sql-code" id="pv-sql-code">do $setup$
+begin
+  if exists (select 1 from storage.buckets)
+     or exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects') then
+    raise exception 'Expected empty Storage with no object policies. No changes made.';
+  end if;
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('csp-previews', 'csp-previews', true, 262144, array['image/png']);
+end;
+$setup$;</pre>
+                <button class="btn-secondary btn-copy-sql" id="pv-btn-copy-sql" type="button">Copy SQL</button>
+              </div>
+            </details>
           </div>
         </section>
 
