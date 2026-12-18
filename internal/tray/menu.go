@@ -16,6 +16,9 @@ const (
 	quit
 	calibrate
 	forgetWork
+	setupPreview
+	togglePreview
+	forgetPreview
 )
 
 type item struct {

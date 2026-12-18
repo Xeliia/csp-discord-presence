@@ -104,11 +104,13 @@ type Icon struct {
 	done       chan struct{}
 	displaying bool
 	work       WorkSetup
+	preview    PreviewSetup
 	selecting  bool
+	dialogOpen bool
 }
 
-func Start(controls *app.Controls, history string, exit func(), work WorkSetup) (*Icon, error) {
-	icon := &Icon{controls: controls, history: history, exit: exit, done: make(chan struct{}), work: work}
+func Start(controls *app.Controls, history string, exit func(), work WorkSetup, preview PreviewSetup) (*Icon, error) {
+	icon := &Icon{controls: controls, history: history, exit: exit, done: make(chan struct{}), work: work, preview: preview}
 	ready := make(chan error, 1)
 	go icon.loop(ready)
 	if err := <-ready; err != nil {
@@ -264,6 +266,19 @@ func (i *Icon) buildMenu() uintptr {
 		}
 		entries = slices.Insert(entries, len(entries)-2, options...)
 	}
+	if i.preview.Store != nil && status.Discord && !status.Paused {
+		var options []item
+		if status.PreviewConfigured {
+			options = []item{
+				{label: "Share Canvas Preview", command: togglePreview, checked: status.PreviewEnabled},
+				{label: "Update Supabase Preview…", command: setupPreview},
+				{label: "Forget Supabase Preview…", command: forgetPreview},
+			}
+		} else {
+			options = []item{{label: "Set up Canvas Preview (Supabase)…", command: setupPreview}}
+		}
+		entries = slices.Insert(entries, len(entries)-2, options...)
+	}
 	for _, entry := range entries {
 		var flags uintptr
 		switch {
@@ -310,6 +325,14 @@ func (i *Icon) dispatch(selected uintptr) {
 	case forgetWork:
 		i.cancelSetup()
 		i.forgetSetup()
+	case setupPreview:
+		i.cancelSetup()
+		i.configurePreview()
+	case togglePreview:
+		i.togglePreviewSharing()
+	case forgetPreview:
+		i.cancelSetup()
+		i.forgetPreviewConfig()
 	case quit:
 		i.exit()
 	}

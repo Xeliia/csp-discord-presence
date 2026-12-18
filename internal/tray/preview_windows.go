@@ -1,0 +1,364 @@
+//go:build windows
+
+package tray
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unsafe"
+
+	"github.com/Xeliia/csp-discord-presence/internal/preview"
+	"golang.org/x/sys/windows"
+)
+
+type PreviewSetup struct {
+	Store *preview.Store
+}
+
+const (
+	wsChild       = 0x40000000
+	wsVisible     = 0x10000000
+	wsBorder      = 0x00800000
+	wsTabStop     = 0x00010000
+	wsOverlapped  = 0x00000000
+	wsCaption     = 0x00C00000
+	wsSysMenu     = 0x00080000
+	wsExDlgModal  = 0x00000001
+	esAutoHScroll = 0x0080
+	esPassword    = 0x0020
+	bsPushButton  = 0x00000000
+	bsDefPushBtn  = 0x00000001
+	wmDestroy     = 0x0002
+	wmSetFont     = 0x0030
+	wmCommand     = 0x0111
+	idOK          = 1
+	idCancel      = 2
+	idURLEdit     = 101
+	idKeyEdit     = 102
+	idBucketEdit  = 103
+	spiWorkArea   = 0x0030
+	colorBtnFace  = 15
+	defaultGUIFnt = 17
+)
+
+var (
+	gdi32             = windows.NewLazySystemDLL("gdi32.dll")
+	procGetStockObj   = gdi32.NewProc("GetStockObject")
+	procSendMessageW  = user32.NewProc("SendMessageW")
+	procTranslateMsg  = user32.NewProc("TranslateMessage")
+	procIsDialogMsgW  = user32.NewProc("IsDialogMessageW")
+	procEnableWindow  = user32.NewProc("EnableWindow")
+	procSetFocus      = user32.NewProc("SetFocus")
+	procGetWindowTxtW = user32.NewProc("GetWindowTextW")
+	procGetWinTxtLenW = user32.NewProc("GetWindowTextLengthW")
+	procSysParamInfoW = user32.NewProc("SystemParametersInfoW")
+
+	dialogClassOnce sync.Once
+	dialogClassErr  error
+	dialogCallback  = windows.NewCallback(supabaseDialogProc)
+	activeDialogs   sync.Map // HWND -> *supabaseDialog
+)
+
+type rect struct{ left, top, right, bottom int32 }
+
+type supabaseDialog struct {
+	hwnd       uintptr
+	urlEdit    uintptr
+	keyEdit    uintptr
+	bucketEdit uintptr
+	cfg        preview.Config
+	accepted   bool
+	done       bool
+}
+
+func (i *Icon) previewAlert(message string, style uint32) bool {
+	result, _ := windows.MessageBox(
+		windows.HWND(i.data.window),
+		windows.StringToUTF16Ptr(message),
+		windows.StringToUTF16Ptr("CSP Presence · Canvas Preview"),
+		style|windows.MB_SETFOREGROUND,
+	)
+	return result == 1
+}
+
+func (i *Icon) configurePreview() {
+	if i.preview.Store == nil || i.dialogOpen {
+		return
+	}
+	i.dialogOpen = true
+	defer func() { i.dialogOpen = false }()
+
+	var draft *preview.Config
+	if i.preview.Store.Configured() {
+		if existing, err := i.preview.Store.Load(); err == nil {
+			// Prefill URL and bucket only; keep existing key in memory until submit.
+			copyCfg := existing
+			draft = &copyCfg
+		}
+	}
+
+	for {
+		entered, ok := promptSupabaseConfig(i.data.window, draft)
+		if !ok {
+			return
+		}
+		if entered.SecretKey == "" && draft != nil && draft.SecretKey != "" {
+			entered.SecretKey = draft.SecretKey
+		}
+
+		draft = &entered
+		if err := entered.Validate(); err != nil {
+			i.previewAlert(err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+			continue
+		}
+
+		client, err := preview.NewClient(entered)
+		if err != nil {
+			i.previewAlert(err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+			continue
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		info, err := client.CheckBucket(ctx)
+		cancel()
+		if err != nil {
+			i.previewAlert(
+				"Could not connect to Supabase Storage:\n\n"+err.Error()+"\n\nCheck your Project URL, Secret key, and bucket name.",
+				windows.MB_OK|windows.MB_ICONERROR,
+			)
+			continue
+		}
+		if !info.Public {
+			i.previewAlert(
+				fmt.Sprintf("Bucket %q has public = false.\n\nRun scripts/supabase-preview.sql (or set public = true with zero storage.objects policies) so Discord can load short preview URLs.", info.ID),
+				windows.MB_OK|windows.MB_ICONERROR,
+			)
+			continue
+		}
+
+		if err := i.preview.Store.Save(entered); err != nil {
+			i.previewAlert("Could not save Supabase credentials:\n\n"+err.Error(), windows.MB_OK|windows.MB_ICONERROR)
+			return
+		}
+		i.controls.SetPreviewConfigured(true)
+		i.previewAlert(
+			"Supabase Canvas Preview saved privately in your local Windows profile (%LOCALAPPDATA%\\CSPPresence).\n\nUse \"Share Canvas Preview\" in the tray menu whenever you want to turn it on.",
+			windows.MB_OK,
+		)
+		return
+	}
+}
+
+func (i *Icon) togglePreviewSharing() {
+	if i.preview.Store == nil {
+		return
+	}
+	status := i.controls.Snapshot()
+	if !status.Discord || !status.PreviewConfigured {
+		return
+	}
+	if status.PreviewEnabled {
+		i.controls.SetPreviewEnabled(false)
+		return
+	}
+	if i.dialogOpen {
+		return
+	}
+	i.dialogOpen = true
+	defer func() { i.dialogOpen = false }()
+
+	const notice = "Enable Canvas Preview for this run?\n\nWhen active, a single compressed PNG thumbnail of your canvas is uploaded to your configured Supabase Storage bucket when you enter a canvas and shared via Discord Rich Presence.\n\n• Anyone who sees your Discord activity (and Discord's media proxy cache) can fetch the thumbnail while active.\n• The file is deleted when you leave the canvas, pause, hide activity, turn off previews, or quit."
+	if i.previewAlert(notice, windows.MB_OKCANCEL|windows.MB_DEFBUTTON2) {
+		i.controls.SetPreviewEnabled(true)
+	}
+}
+
+func (i *Icon) forgetPreviewConfig() {
+	if i.preview.Store == nil || i.dialogOpen {
+		return
+	}
+	i.dialogOpen = true
+	defer func() { i.dialogOpen = false }()
+
+	if !i.previewAlert("Forget your saved Supabase Canvas Preview credentials from this PC?", windows.MB_OKCANCEL|windows.MB_DEFBUTTON2) {
+		return
+	}
+	if err := i.preview.Store.Forget(); err != nil {
+		i.previewAlert("Could not remove saved Supabase credentials.", windows.MB_OK|windows.MB_ICONERROR)
+		return
+	}
+	i.controls.SetPreviewConfigured(false)
+}
+
+func ensureDialogClass(instance windows.Handle) error {
+	dialogClassOnce.Do(func() {
+		wc := windowClass{
+			instance:   instance,
+			name:       windows.StringToUTF16Ptr("CSPPresenceSupabaseDialog"),
+			proc:       dialogCallback,
+			background: uintptr(colorBtnFace + 1),
+		}
+		wc.size = uint32(unsafe.Sizeof(wc))
+		atom, _, err := registerClass.Call(uintptr(unsafe.Pointer(&wc)))
+		if atom == 0 {
+			dialogClassErr = fmt.Errorf("register dialog class: %w", err)
+		}
+	})
+	return dialogClassErr
+}
+
+func promptSupabaseConfig(owner uintptr, existing *preview.Config) (preview.Config, bool) {
+	var instance windows.Handle
+	if err := windows.GetModuleHandleEx(windows.GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, nil, &instance); err != nil {
+		return preview.Config{}, false
+	}
+	if err := ensureDialogClass(instance); err != nil {
+		return preview.Config{}, false
+	}
+
+	const winW, winH = 468, 320
+	posX, posY := 120, 120
+	var wa rect
+	if ok, _, _ := procSysParamInfoW.Call(spiWorkArea, 0, uintptr(unsafe.Pointer(&wa)), 0); ok != 0 {
+		posX = int(wa.left) + (int(wa.right-wa.left)-winW)/2
+		posY = int(wa.top) + (int(wa.bottom-wa.top)-winH)/2
+	}
+
+	dlg := &supabaseDialog{}
+	hwnd, _, _ := createWindow.Call(
+		wsExDlgModal,
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("CSPPresenceSupabaseDialog"))),
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("CSP Presence · Supabase Canvas Preview"))),
+		wsOverlapped|wsCaption|wsSysMenu|wsVisible,
+		uintptr(posX), uintptr(posY), winW, winH,
+		owner, 0, uintptr(instance), 0,
+	)
+	if hwnd == 0 {
+		return preview.Config{}, false
+	}
+	dlg.hwnd = hwnd
+	activeDialogs.Store(hwnd, dlg)
+	defer activeDialogs.Delete(hwnd)
+
+	guiFont, _, _ := procGetStockObj.Call(defaultGUIFnt)
+
+	addControl := func(className, text string, exStyle, style uintptr, x, y, w, h, id int) uintptr {
+		ctrl, _, _ := createWindow.Call(
+			exStyle,
+			uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(className))),
+			uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(text))),
+			style,
+			uintptr(x), uintptr(y), uintptr(w), uintptr(h),
+			hwnd, uintptr(id), uintptr(instance), 0,
+		)
+		if ctrl != 0 && guiFont != 0 {
+			procSendMessageW.Call(ctrl, wmSetFont, guiFont, 1)
+		}
+		return ctrl
+	}
+
+	prefillURL := ""
+	prefillBucket := preview.DefaultBucket
+	keyLabel := "Secret Key (sb_secret_...):"
+	if existing != nil {
+		prefillURL = existing.URL
+		if strings.TrimSpace(existing.Bucket) != "" {
+			prefillBucket = existing.Bucket
+		}
+		if existing.SecretKey != "" {
+			keyLabel = "Secret Key (leave blank to keep saved key):"
+		}
+	}
+
+	addControl("STATIC", "Use a dedicated empty Supabase project (csp-previews bucket, public = true). Credentials are stored privately on this PC only.", 0, wsChild|wsVisible, 16, 14, 420, 40, 0)
+	addControl("STATIC", "Project URL (https://your-ref.supabase.co):", 0, wsChild|wsVisible, 16, 62, 420, 18, 0)
+	dlg.urlEdit = addControl("EDIT", prefillURL, 0, wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, 16, 82, 420, 24, idURLEdit)
+
+	addControl("STATIC", keyLabel, 0, wsChild|wsVisible, 16, 116, 420, 18, 0)
+	dlg.keyEdit = addControl("EDIT", "", 0, wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll|esPassword, 16, 136, 420, 24, idKeyEdit)
+
+	addControl("STATIC", "Storage Bucket:", 0, wsChild|wsVisible, 16, 170, 420, 18, 0)
+	dlg.bucketEdit = addControl("EDIT", prefillBucket, 0, wsChild|wsVisible|wsBorder|wsTabStop|esAutoHScroll, 16, 190, 420, 24, idBucketEdit)
+
+	addControl("BUTTON", "Save && Test", 0, wsChild|wsVisible|wsTabStop|bsDefPushBtn, 232, 234, 102, 28, idOK)
+	addControl("BUTTON", "Cancel", 0, wsChild|wsVisible|wsTabStop|bsPushButton, 344, 234, 92, 28, idCancel)
+
+	if owner != 0 {
+		procEnableWindow.Call(owner, 0)
+		defer procEnableWindow.Call(owner, 1)
+	}
+	foreground.Call(hwnd)
+	if prefillURL == "" && dlg.urlEdit != 0 {
+		procSetFocus.Call(dlg.urlEdit)
+	} else if dlg.keyEdit != 0 {
+		procSetFocus.Call(dlg.keyEdit)
+	}
+
+	var msg message
+	for !dlg.done {
+		n, _, _ := getMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+		if int32(n) <= 0 {
+			destroyWindow.Call(hwnd)
+			break
+		}
+		handled, _, _ := procIsDialogMsgW.Call(hwnd, uintptr(unsafe.Pointer(&msg)))
+		if handled == 0 {
+			procTranslateMsg.Call(uintptr(unsafe.Pointer(&msg)))
+			dispatchMessage.Call(uintptr(unsafe.Pointer(&msg)))
+		}
+	}
+	return dlg.cfg, dlg.accepted
+}
+
+func supabaseDialogProc(hwnd, id, w, l uintptr) uintptr {
+	if raw, ok := activeDialogs.Load(hwnd); ok {
+		d := raw.(*supabaseDialog)
+		switch id {
+		case wmCommand:
+			cmd := uint16(w)
+			switch cmd {
+			case idOK:
+				d.cfg = preview.Config{
+					URL:       readControlText(d.urlEdit),
+					SecretKey: readControlText(d.keyEdit),
+					Bucket:    readControlText(d.bucketEdit),
+				}
+				d.accepted = true
+				destroyWindow.Call(hwnd)
+				return 0
+			case idCancel:
+				d.accepted = false
+				destroyWindow.Call(hwnd)
+				return 0
+			}
+		case wmClose:
+			d.accepted = false
+			destroyWindow.Call(hwnd)
+			return 0
+		case wmDestroy:
+			d.done = true
+			return 0
+		}
+	}
+	res, _, _ := defaultProc.Call(hwnd, id, w, l)
+	return res
+}
+
+func readControlText(hwnd uintptr) string {
+	if hwnd == 0 {
+		return ""
+	}
+	length, _, _ := procGetWinTxtLenW.Call(hwnd)
+	if length == 0 {
+		return ""
+	}
+	buf := make([]uint16, length+1)
+	n, _, _ := procGetWindowTxtW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+	if n == 0 {
+		return ""
+	}
+	return strings.TrimSpace(windows.UTF16ToString(buf[:n]))
+}

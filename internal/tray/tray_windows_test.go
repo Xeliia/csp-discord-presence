@@ -8,6 +8,7 @@ import (
 
 	"github.com/Xeliia/csp-discord-presence/internal/app"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
+	"github.com/Xeliia/csp-discord-presence/internal/preview"
 )
 
 func TestWindowsMenu(t *testing.T) {
@@ -51,6 +52,38 @@ func TestWindowsMenu(t *testing.T) {
 	if flags, _, _ := getState.Call(menuWithSetup, forgetWork, 0); int32(flags) != -1 {
 		t.Fatal("forget before calibration")
 	}
+
+	previewStore := preview.OpenStore(t.TempDir())
+	icon.preview = PreviewSetup{Store: previewStore}
+	menuUnconfiguredPreview := icon.buildMenu()
+	if menuUnconfiguredPreview == 0 {
+		t.Fatal("missing unconfigured preview menu")
+	}
+	defer destroyMenu.Call(menuUnconfiguredPreview)
+	if flags, _, _ := getState.Call(menuUnconfiguredPreview, setupPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("missing setupPreview menu item")
+	}
+	if flags, _, _ := getState.Call(menuUnconfiguredPreview, togglePreview, 0); int32(flags) != -1 {
+		t.Fatal("togglePreview should not appear before configuration")
+	}
+
+	if err := previewStore.Save(preview.Config{URL: "https://example.supabase.co", SecretKey: "sb_secret_test"}); err != nil {
+		t.Fatal(err)
+	}
+	c.SetPreviewConfigured(true)
+	c.SetPreviewEnabled(true)
+	menuConfiguredPreview := icon.buildMenu()
+	if menuConfiguredPreview == 0 {
+		t.Fatal("missing configured preview menu")
+	}
+	defer destroyMenu.Call(menuConfiguredPreview)
+	if flags, _, _ := getState.Call(menuConfiguredPreview, togglePreview, 0); int32(flags) == -1 || flags&mfChecked == 0 {
+		t.Fatal("expected checked togglePreview item", flags)
+	}
+	if flags, _, _ := getState.Call(menuConfiguredPreview, forgetPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
+		t.Fatal("expected forgetPreview item", flags)
+	}
+
 	icon.dispatch(quit)
 	if !exited {
 		t.Fatal("exit not handled")
