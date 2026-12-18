@@ -33,6 +33,7 @@ import (
 
 // Optionally set at build time with -ldflags "-X main.defaultAppID=... -X main.defaultLogo=...".
 var (
+	appVersion   = "v0.9"
 	defaultAppID string
 	defaultLogo  string
 )
@@ -200,7 +201,7 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		settingsSrv := settingsui.New(settingsui.Deps{
 			ConfigPath:     opts.path,
 			HistoryPath:    path,
-			Version:        "v0.5+",
+			Version:        appVersion,
 			Controls:       controls,
 			PreviewStore:   previewStore,
 			RegionStore:    regionStore,

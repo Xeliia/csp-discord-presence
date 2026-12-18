@@ -11,7 +11,7 @@ CSP Presence is a Windows companion for **Clip Studio Paint**. It shows what you
 
 Start it once and leave it running. It detects Paint even if you opened Paint first. When you close Paint, CSP Presence finishes the drawing session and waits for your next one. You can also [start it automatically with Windows](#start-with-windows).
 
-**[Download v0.5 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/download/v0.5/csp-presence-windows-amd64.zip)** · [Release notes and SHA-256](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.5) · [Tested setup and limitations](#tested-setup-and-limitations)
+**[Download v0.9 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/download/v0.9/csp-presence-windows-amd64.zip)** · [Release notes and SHA-256](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.9) · [Tested setup and limitations](#tested-setup-and-limitations)
 
 [Quick start](#quick-start) · [Paint Work time](#show-paints-work-time) · [Canvas Preview](#share-a-canvas-preview-byo-supabase) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
 
@@ -31,7 +31,7 @@ I’ve only been able to test CSP Presence on my own setup. I use **Clip Studio 
 
 - **Other Paint versions and editions**, including EX and DEBUT, are untested. Window titles can differ, which may affect canvas recognition and time tracking.
 - **Other tablets, drivers and Windows Ink** are untested. The Windows idle timer reset during a short pen-only check. Longer drawing sessions and the full five-minute idle threshold still need verification.
-- **Docked tabs** showed a generic window title on the tested setup. If Discord only shows **In Clip Studio Paint**, try [local title recognition or a floating canvas](#detect-docked-tabs).
+- **Docked tabs** showed a generic window title on the tested setup. If Discord only shows **Switching Canvases**, try [local title recognition or a floating canvas](#detect-docked-tabs).
 - **Work time** was verified with a visible, docked English Information palette on that setup. Other languages, layouts, fonts and display scales may give no reading or an incorrect value. Floating canvases still support local tracking.
 
 If you use a different setup, [try the local preview](#try-it-without-sharing-or-saving) before relying on the totals. See [known issues](https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/known-issues.md) for other checks still in progress.
@@ -42,9 +42,9 @@ You'll need **Windows 10 or 11 (x64)** and **Clip Studio Paint**. For Discord ac
 
 **Default privacy settings.** Discord can show your activity, session timer and verified canvas dimensions. CSP Presence saves recognized project names and cumulative totals locally. To change what gets shared or saved, see [Privacy and sharing](#privacy-and-sharing).
 
-1. **Get the app.** Under **Assets** on the [v0.5 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.5), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
+1. **Get the app.** Under **Assets** on the [v0.9 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.9), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
 2. **Launch `csp-presence.exe`.** Double-click it and find the [tray icon](#run-in-the-system-tray) near the clock, under **Show hidden icons** if needed. Upgrading from v0.1? Quit the old copy first. If you copied its settings, change `tray = false` to `tray = true` under `[general]`.
-3. **Open Paint and a canvas.** Look for **Currently Drawing** on your Discord profile. If you see **In Clip Studio Paint**, the app found Paint but couldn't confirm the canvas. [Enable docked tab detection](#detect-docked-tabs) or use a floating canvas.
+3. **Open Paint and a canvas.** Look for **Currently Drawing** on your Discord profile. If you see **Switching Canvases**, the app found Paint but couldn't confirm the canvas. [Enable docked tab detection](#detect-docked-tabs) or use a floating canvas.
 4. **Finish drawing.** Close Paint and close or minimize Clip Studio Start to clear your activity. To quit the companion too, choose **Exit CSP Presence** in the tray.
 
 **The configured ZIP works without Discord Developer Portal setup.** It includes the publisher's application ID. Leave `application_id = ""` as it is. A plain source build or unconfigured package needs a separate ID to publish activity.
@@ -70,7 +70,7 @@ The last column describes the companion's local history. Paint maintains its own
 | Switching to a reference app with a known canvas open | **Canvas open** · In background | No |
 | Leaving a focused canvas idle for five minutes | **Canvas open** · Idle / AFK | No |
 | Browsing a recognized empty workspace | **Browsing Clip Studio** · No active canvas | No |
-| Running Paint without a confirmed canvas or workspace | **In Clip Studio Paint** | No |
+| Running Paint without a confirmed canvas or workspace | **Switching Canvases** | No |
 | Closing Paint with Start closed or minimized | Activity clears | No |
 
 For example, draw for 20 minutes, look at references for 5 minutes, then draw for another 10 minutes. The current session timer shows about **10 minutes**. The project gains about **30 minutes** of drawing time.
@@ -347,7 +347,7 @@ The console state `Unconfirmed` refers to canvas detection. The app still sends 
 | Problem | What to try |
 |---|---|
 | No activity appears | Open Discord desktop and Paint itself. Check activity sharing, **Hide Discord activity** and **Pause watcher**. Run `.\csp-presence.exe -check-config` to catch settings errors. |
-| Only **In Clip Studio Paint** appears | [Try docked tab detection](#detect-docked-tabs). Keep Paint in front with its title bar visible. A covered or unreadable title can leave the status generic. |
+| Only **Switching Canvases** appears | [Try docked tab detection](#detect-docked-tabs). Keep Paint in front with its title bar visible. A covered or unreadable title can leave the status generic. |
 | Discord shows **Tracked** or no Work time | Check [Work time setup](#show-paints-work-time), keep Information visible and focus a docked drawing. A floating canvas cannot supply this row. |
 | Dimensions appear but the name is missing | Check [name sharing](#share-drawing-details-while-keeping-local-pseudonyms). If the tray says **Name unreadable**, the reader couldn't confirm the name. A floating tab usually provides a native title. |
 | A second launch immediately closes | The first copy is still running. Check the hidden tray icons or minimized console. Quit that copy before changing launch options. |
