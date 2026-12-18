@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"embed"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -31,14 +32,18 @@ var webFS embed.FS
 
 // Deps supplies runtime dependencies for the Settings UI server.
 type Deps struct {
-	ConfigPath   string
-	HistoryPath  string
-	Version      string
-	Controls     *app.Controls
-	PreviewStore *preview.Store
-	RegionStore  *preview.RegionStore
-	LogoPNG      []byte
-	AppLogoPNG   []byte
+	ConfigPath       string
+	HistoryPath      string
+	Version          string
+	Controls         *app.Controls
+	PreviewStore     *preview.Store
+	RegionStore      *preview.RegionStore
+	PreviewManager   *preview.Manager
+	LogoPNG          []byte
+	AppLogoPNG       []byte
+	CaptureWindow    func() (jpegBytes []byte, winW, winH int, err error)
+	CaptureForUpload func() ([]byte, error)
+	CheckSupabase    func(ctx context.Context, cfg preview.Config) (preview.BucketInfo, error)
 }
 
 // Server serves the embedded Settings UI on a random 127.0.0.1 port.
@@ -134,6 +139,15 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/config", s.withAPIAuth(s.handlePostConfig))
 	mux.HandleFunc("POST /api/actions/hide", s.withAPIAuth(s.handleToggleHide))
 	mux.HandleFunc("POST /api/actions/pause", s.withAPIAuth(s.handleTogglePause))
+
+	mux.HandleFunc("GET /api/preview/config", s.withAPIAuth(s.handleGetPreviewConfig))
+	mux.HandleFunc("POST /api/preview/config", s.withAPIAuth(s.handlePostPreviewConfig))
+	mux.HandleFunc("DELETE /api/preview/config", s.withAPIAuth(s.handleDeletePreviewConfig))
+	mux.HandleFunc("POST /api/preview/snapshot", s.withAPIAuth(s.handlePreviewSnapshot))
+	mux.HandleFunc("POST /api/preview/region", s.withAPIAuth(s.handlePostPreviewRegion))
+	mux.HandleFunc("DELETE /api/preview/region", s.withAPIAuth(s.handleDeletePreviewRegion))
+	mux.HandleFunc("POST /api/preview/upload", s.withAPIAuth(s.handlePostPreviewUpload))
+	mux.HandleFunc("POST /api/preview/remove", s.withAPIAuth(s.handlePostPreviewRemove))
 }
 
 func (s *Server) validToken(candidate string) bool {
@@ -472,6 +486,243 @@ func (s *Server) handleTogglePause(w http.ResponseWriter, r *http.Request) {
 		s.deps.Controls.TogglePause()
 	}
 	s.handleGetStatus(w, r)
+}
+
+type previewRegionView struct {
+	Configured bool `json:"configured"`
+	X          int  `json:"x"`
+	Y          int  `json:"y"`
+	Width      int  `json:"width"`
+	Height     int  `json:"height"`
+	WinWidth   int  `json:"win_width"`
+	WinHeight  int  `json:"win_height"`
+}
+
+type previewConfigResponse struct {
+	Configured bool              `json:"configured"`
+	URL        string            `json:"url"`
+	Bucket     string            `json:"bucket"`
+	HasSecret  bool              `json:"has_secret"`
+	Active     bool              `json:"active"`
+	Region     previewRegionView `json:"region"`
+}
+
+func (s *Server) buildPreviewState() previewConfigResponse {
+	res := previewConfigResponse{
+		Bucket: preview.DefaultBucket,
+	}
+	if s.deps.PreviewStore != nil && s.deps.PreviewStore.Configured() {
+		if cfg, err := s.deps.PreviewStore.Load(); err == nil {
+			res.Configured = true
+			res.URL = cfg.URL
+			res.Bucket = cfg.Bucket
+			res.HasSecret = cfg.SecretKey != ""
+		}
+	}
+	if s.deps.Controls != nil {
+		st := s.deps.Controls.Snapshot()
+		res.Active = st.PreviewEnabled
+	} else if s.deps.PreviewManager != nil {
+		res.Active = s.deps.PreviewManager.ActiveURL() != ""
+	}
+	if reg, ok := s.deps.RegionStore.Current(); ok {
+		res.Region = previewRegionView{
+			Configured: true,
+			X:          reg.X,
+			Y:          reg.Y,
+			Width:      reg.Width,
+			Height:     reg.Height,
+			WinWidth:   reg.WinWidth,
+			WinHeight:  reg.WinHeight,
+		}
+	}
+	return res
+}
+
+func (s *Server) handleGetPreviewConfig(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.buildPreviewState())
+}
+
+type previewConfigRequest struct {
+	URL       string `json:"url"`
+	SecretKey string `json:"secret_key"`
+	Bucket    string `json:"bucket"`
+}
+
+func (s *Server) handlePostPreviewConfig(w http.ResponseWriter, r *http.Request) {
+	if s.deps.PreviewStore == nil {
+		writeError(w, http.StatusBadRequest, "preview credential store is unavailable")
+		return
+	}
+	var req previewConfigRequest
+	dec := json.NewDecoder(io.LimitReader(r.Body, 16*1024))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid Supabase payload: "+err.Error())
+		return
+	}
+
+	secret := strings.TrimSpace(req.SecretKey)
+	if secret == "" && s.deps.PreviewStore.Configured() {
+		if existing, err := s.deps.PreviewStore.Load(); err == nil {
+			secret = existing.SecretKey
+		}
+	}
+	bucket := strings.TrimSpace(req.Bucket)
+	if bucket == "" {
+		bucket = preview.DefaultBucket
+	}
+
+	cfg := preview.Config{
+		URL:       strings.TrimSpace(req.URL),
+		SecretKey: secret,
+		Bucket:    bucket,
+	}
+	if err := cfg.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	info, err := s.checkBucket(ctx, cfg)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Could not connect to Supabase Storage: "+err.Error())
+		return
+	}
+	if !info.Public {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("Bucket %q has public = false. Run scripts/supabase-preview.sql (or set public = true with zero storage.objects policies) so Discord can load short preview URLs.", info.ID))
+		return
+	}
+
+	if err := s.deps.PreviewStore.Save(cfg); err != nil {
+		writeError(w, http.StatusInternalServerError, "Could not save Supabase credentials: "+err.Error())
+		return
+	}
+	if s.deps.Controls != nil {
+		s.deps.Controls.SetPreviewConfigured(true)
+	}
+	writeJSON(w, http.StatusOK, s.buildPreviewState())
+}
+
+func (s *Server) checkBucket(ctx context.Context, cfg preview.Config) (preview.BucketInfo, error) {
+	if s.deps.CheckSupabase != nil {
+		return s.deps.CheckSupabase(ctx, cfg)
+	}
+	client, err := preview.NewClient(cfg)
+	if err != nil {
+		return preview.BucketInfo{}, err
+	}
+	return client.CheckBucket(ctx)
+}
+
+func (s *Server) handleDeletePreviewConfig(w http.ResponseWriter, r *http.Request) {
+	if s.deps.PreviewManager != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		_ = s.deps.PreviewManager.Clear(ctx)
+		cancel()
+	}
+	if s.deps.Controls != nil {
+		s.deps.Controls.SetPreviewEnabled(false)
+	}
+	if err := s.deps.PreviewStore.Forget(); err != nil {
+		writeError(w, http.StatusInternalServerError, "Could not remove saved Supabase credentials: "+err.Error())
+		return
+	}
+	if s.deps.Controls != nil {
+		s.deps.Controls.SetPreviewConfigured(false)
+	}
+	writeJSON(w, http.StatusOK, s.buildPreviewState())
+}
+
+func (s *Server) handlePreviewSnapshot(w http.ResponseWriter, _ *http.Request) {
+	if s.deps.CaptureWindow == nil {
+		writeError(w, http.StatusNotImplemented, "Paint window snapshot capture is unavailable on this platform")
+		return
+	}
+	jpegBytes, winW, winH, err := s.deps.CaptureWindow()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"image_data_url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(jpegBytes),
+		"win_width":      winW,
+		"win_height":     winH,
+	})
+}
+
+func (s *Server) handlePostPreviewRegion(w http.ResponseWriter, r *http.Request) {
+	if s.deps.RegionStore == nil {
+		writeError(w, http.StatusBadRequest, "canvas region store is unavailable")
+		return
+	}
+	var reg preview.Region
+	dec := json.NewDecoder(io.LimitReader(r.Body, 8*1024))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&reg); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid Canvas Area bounds: "+err.Error())
+		return
+	}
+	if err := s.deps.RegionStore.Save(reg); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.buildPreviewState())
+}
+
+func (s *Server) handleDeletePreviewRegion(w http.ResponseWriter, _ *http.Request) {
+	if err := s.deps.RegionStore.Forget(); err != nil {
+		writeError(w, http.StatusInternalServerError, "Could not forget Canvas Area: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.buildPreviewState())
+}
+
+func (s *Server) handlePostPreviewUpload(w http.ResponseWriter, r *http.Request) {
+	if s.deps.PreviewStore == nil || !s.deps.PreviewStore.Configured() {
+		writeError(w, http.StatusBadRequest, "Configure and save BYO Supabase credentials before uploading a Canvas Preview.")
+		return
+	}
+	if s.deps.PreviewManager == nil || s.deps.CaptureForUpload == nil {
+		writeError(w, http.StatusBadRequest, "Discord publishing must be enabled before uploading a Canvas Preview.")
+		return
+	}
+	pngBytes, err := s.deps.CaptureForUpload()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	n, err := s.deps.PreviewManager.Upload(ctx, pngBytes)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Could not upload canvas preview: "+err.Error())
+		return
+	}
+	if s.deps.Controls != nil {
+		s.deps.Controls.SetPreviewEnabled(true)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"uploaded": true,
+		"bytes":    n,
+	})
+}
+
+func (s *Server) handlePostPreviewRemove(w http.ResponseWriter, r *http.Request) {
+	if s.deps.PreviewManager != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		err := s.deps.PreviewManager.Clear(ctx)
+		cancel()
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Could not remove canvas preview from Supabase: "+err.Error())
+			return
+		}
+	}
+	if s.deps.Controls != nil {
+		s.deps.Controls.SetPreviewEnabled(false)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"removed": true})
 }
 
 func activityLabel(s app.Status) string {

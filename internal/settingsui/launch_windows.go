@@ -14,14 +14,14 @@ func launchAppWindow(targetURL string) error {
 			continue
 		}
 		if _, err := os.Stat(exe); err == nil {
-			cmd := exec.Command(exe, "--app="+targetURL, "--window-size=980,680")
+			cmd := exec.Command(exe, "--app="+targetURL, "--window-size=1040,760")
 			if err := cmd.Start(); err == nil {
 				return nil
 			}
 		}
 	}
 	if exe, err := exec.LookPath("msedge.exe"); err == nil {
-		cmd := exec.Command(exe, "--app="+targetURL, "--window-size=980,680")
+		cmd := exec.Command(exe, "--app="+targetURL, "--window-size=1040,760")
 		if err := cmd.Start(); err == nil {
 			return nil
 		}

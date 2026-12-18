@@ -198,14 +198,21 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		controls := app.NewControls(opts.Discord.Enabled, opts.Tracking.Enabled)
 		controls.SetPreviewConfigured(previewStore.Configured())
 		settingsSrv := settingsui.New(settingsui.Deps{
-			ConfigPath:   opts.path,
-			HistoryPath:  path,
-			Version:      "v0.5+",
-			Controls:     controls,
-			PreviewStore: previewStore,
-			RegionStore:  regionStore,
-			LogoPNG:      assets.LogoPNG,
-			AppLogoPNG:   assets.AppLogoPNG,
+			ConfigPath:     opts.path,
+			HistoryPath:    path,
+			Version:        "v0.5+",
+			Controls:       controls,
+			PreviewStore:   previewStore,
+			RegionStore:    regionStore,
+			PreviewManager: previewMgr,
+			LogoPNG:        assets.LogoPNG,
+			AppLogoPNG:     assets.AppLogoPNG,
+			CaptureWindow: func() ([]byte, int, int, error) {
+				return preview.CapturePaintWindowSnapshot(opts.Process.Names)
+			},
+			CaptureForUpload: func() ([]byte, error) {
+				return preview.CaptureActiveCanvas(opts.Process.Names, regionStore)
+			},
 		})
 		defer settingsSrv.Close()
 		// A missing path also prevents openHistory from making a tracker.
