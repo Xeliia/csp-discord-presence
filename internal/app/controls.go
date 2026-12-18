@@ -108,6 +108,16 @@ func (c *Controls) TogglePreview() bool {
 	return c.status.PreviewEnabled
 }
 
+// Wake signals the watcher to run an immediate poll without changing settings.
+func (c *Controls) Wake() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.wakeLocked()
+}
+
 func (c *Controls) wakeLocked() {
 	// Coalesce rapid clicks, keeping the latest values.
 	select {
@@ -128,6 +138,7 @@ func (r *Runner) report() {
 	s.WorkTime = r.workTime
 	s.Connected = r.current != nil
 	s.ClearFailed = r.clearFailed
+	s.PreviewEnabled = r.CanvasPreview != nil && r.CanvasPreview.ActiveURL() != ""
 	s.TrackingUnavailable = s.Tracking && r.Tracker == nil
 	s.Retrying = !r.historyRetryAt.IsZero()
 	s.Progress = r.Tracker.Progress()

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -27,10 +26,10 @@ type Presence interface {
 	Close() error
 }
 
-// PreviewProvider manages the opt-in Canvas Preview image lifecycle.
+// PreviewProvider holds an active on-demand Canvas Preview thumbnail.
 type PreviewProvider interface {
-	Sync(ctx context.Context, enabled bool, state monitor.ActivityState, canvasKey string, hwnd uintptr, source string) string
-	Clear(ctx context.Context)
+	ActiveURL() string
+	Clear(ctx context.Context) error
 }
 
 type Runner struct {
@@ -214,8 +213,6 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		r.clearPreview(ctx)
 		r.retryAt = time.Time{}
 		r.backoff = 0
-	} else if !status.PreviewEnabled {
-		r.clearPreview(ctx)
 	}
 	var sample Sample
 	var observeErr error
@@ -228,8 +225,6 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		status = r.Controls.Snapshot()
 		if status.Hidden || status.Paused {
 			r.clear()
-			r.clearPreview(ctx)
-		} else if !status.PreviewEnabled {
 			r.clearPreview(ctx)
 		}
 	}
@@ -329,8 +324,10 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		publicTotal = &r.projectTotal
 	}
 	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, publicTotal)
-	if url := r.syncPreview(ctx, status, sample); url != "" {
-		want.Image = url
+	if r.CanvasPreview != nil && r.state != monitor.StateCSPClosed && r.state != monitor.StateMainMenu && r.state != monitor.StateCSPWorkspace {
+		if url := r.CanvasPreview.ActiveURL(); url != "" {
+			want.Image = url
+		}
 	}
 	if r.current != nil {
 		if !r.Presenter.Due(now, want) {
@@ -386,20 +383,8 @@ func (r *Runner) clear() {
 	r.current = nil
 }
 
-func (r *Runner) syncPreview(ctx context.Context, status Status, sample Sample) string {
-	if r.CanvasPreview == nil || r.Preview || r.Publish == nil {
-		return ""
-	}
-	if !status.PreviewEnabled || status.Hidden || status.Paused || !sample.Canvas.HasCanvas() {
-		r.CanvasPreview.Clear(ctx)
-		return ""
-	}
-	key := fmt.Sprintf("%d:%#x:%s", r.canvas.pid, r.canvas.hwnd, r.canvas.name)
-	return r.CanvasPreview.Sync(ctx, true, r.state, key, sample.Canvas.HWND, sample.Canvas.Source)
-}
-
 func (r *Runner) clearPreview(ctx context.Context) {
 	if r.CanvasPreview != nil {
-		r.CanvasPreview.Clear(ctx)
+		_ = r.CanvasPreview.Clear(ctx)
 	}
 }

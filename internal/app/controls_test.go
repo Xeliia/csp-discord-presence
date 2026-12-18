@@ -205,36 +205,30 @@ func TestPreviewControls(t *testing.T) {
 }
 
 type fakePreviewProvider struct {
-	syncCalls  int
 	clearCalls int
 	url        string
-	lastKey    string
 }
 
-func (f *fakePreviewProvider) Sync(_ context.Context, enabled bool, state monitor.ActivityState, canvasKey string, _ uintptr, _ string) string {
-	if !enabled || (state != monitor.StateDrawing && state != monitor.StateBackground && state != monitor.StateIdle) {
-		f.clearCalls++
-		return ""
-	}
-	f.syncCalls++
-	f.lastKey = canvasKey
+func (f *fakePreviewProvider) ActiveURL() string {
 	return f.url
 }
 
-func (f *fakePreviewProvider) Clear(_ context.Context) {
+func (f *fakePreviewProvider) Clear(_ context.Context) error {
 	f.clearCalls++
+	f.url = ""
+	return nil
 }
 
 func TestRunnerCanvasPreviewLifecycle(t *testing.T) {
 	c := NewControls(true, false)
 	c.SetPreviewConfigured(true)
-	c.SetPreviewEnabled(true)
 
 	p := new(fakePresence)
-	fp := &fakePreviewProvider{url: "https://example.supabase.co/storage/v1/object/public/csp-previews/abc.png"}
+	const previewURL = "https://example.supabase.co/storage/v1/object/public/csp-previews/abc.png"
+	fp := &fakePreviewProvider{url: previewURL}
 	obs := Sample{
 		Observation: monitor.Observation{CSPRunning: true, CSPForeground: true, HasActiveDocument: true},
-		Canvas:      document.Selection{Result: document.Result{Name: "Poster", Source: "window"}, PID: 7, HWND: 99},
+		Canvas:      document.Selection{Result: document.Result{Name: "Poster", Source: "caption"}, PID: 7, HWND: 99},
 	}
 
 	r := Runner{
@@ -248,33 +242,39 @@ func TestRunnerCanvasPreviewLifecycle(t *testing.T) {
 
 	start := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	pollAt(&r, start)
-	if len(p.updates) != 1 || p.updates[0].Image != fp.url {
-		t.Fatalf("expected preview URL in Discord Image, got %+v", p.updates)
+	if len(p.updates) != 1 || p.updates[0].Image != previewURL || !c.Snapshot().PreviewEnabled {
+		t.Fatalf("expected active preview URL in Discord Image, got updates=%+v status=%+v", p.updates, c.Snapshot())
 	}
 
-	// Switching to background keeps the preview URL frozen.
+	// Switching to background or brief OCR uncertainty keeps the manual preview active.
 	obs.Observation.CSPForeground = false
 	pollAt(&r, start.Add(16*time.Second))
-	if len(p.updates) != 2 || p.updates[1].Image != fp.url {
+	if len(p.updates) != 2 || p.updates[1].Image != previewURL {
 		t.Fatalf("expected preview URL preserved in background, got %+v", p.updates)
 	}
-
-	// Turning off Share Canvas Preview clears provider and reverts Image to Logo.
-	obs.Observation.CSPForeground = true
-	c.SetPreviewEnabled(false)
+	obs.Observation = monitor.Observation{CSPRunning: true, CSPForeground: true, Inconclusive: true}
+	obs.Canvas = document.Selection{}
 	pollAt(&r, start.Add(32*time.Second))
-	if fp.clearCalls == 0 || len(p.updates) != 3 || p.updates[2].Image != "csp_logo" {
-		t.Fatalf("expected clear + logo revert when disabled, clears=%d updates=%+v", fp.clearCalls, p.updates)
+	if len(p.updates) != 3 || p.updates[2].Image != previewURL || fp.clearCalls != 0 {
+		t.Fatalf("expected preview URL preserved during unconfirmed poll, clears=%d updates=%+v", fp.clearCalls, p.updates)
 	}
 
-	// Re-enable, then Paint exits -> clears preview.
-	c.SetPreviewEnabled(true)
+	// Removing manual preview reverts Image to Logo.
+	fp.url = ""
+	obs.Observation = monitor.Observation{CSPRunning: true, CSPForeground: true, HasActiveDocument: true}
+	obs.Canvas = document.Selection{Result: document.Result{Name: "Poster", Source: "caption"}, PID: 7, HWND: 99}
 	pollAt(&r, start.Add(48*time.Second))
+	if len(p.updates) != 4 || p.updates[3].Image != "csp_logo" || c.Snapshot().PreviewEnabled {
+		t.Fatalf("expected logo revert after manual remove, updates=%+v status=%+v", p.updates, c.Snapshot())
+	}
+
+	// Re-upload then Paint exits -> clears preview.
+	fp.url = previewURL
+	pollAt(&r, start.Add(64*time.Second))
 	obs.Observation = monitor.Observation{CSPRunning: false}
 	obs.Canvas = document.Selection{}
-	clearsBeforeExit := fp.clearCalls
-	pollAt(&r, start.Add(64*time.Second))
-	if fp.clearCalls <= clearsBeforeExit {
-		t.Fatalf("expected preview clear on Paint exit")
+	pollAt(&r, start.Add(80*time.Second))
+	if fp.clearCalls == 0 || fp.url != "" || c.Snapshot().PreviewEnabled {
+		t.Fatalf("expected preview clear on Paint exit, clears=%d url=%q", fp.clearCalls, fp.url)
 	}
 }
