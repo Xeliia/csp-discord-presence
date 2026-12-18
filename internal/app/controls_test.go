@@ -171,3 +171,35 @@ func TestExitDuringObservation(t *testing.T) {
 	}
 	r.Run(ctx)
 }
+
+func TestPreviewControls(t *testing.T) {
+	c := NewControls(true, false)
+	if s := c.Snapshot(); s.PreviewConfigured || s.PreviewEnabled {
+		t.Fatalf("expected preview unconfigured and disabled by default, got %+v", s)
+	}
+	// Cannot enable before configured.
+	c.SetPreviewEnabled(true)
+	if c.Snapshot().PreviewEnabled {
+		t.Fatal("preview should stay disabled when unconfigured")
+	}
+	if c.TogglePreview() {
+		t.Fatal("TogglePreview should return false when unconfigured")
+	}
+
+	c.SetPreviewConfigured(true)
+	if !c.TogglePreview() || !c.Snapshot().PreviewEnabled {
+		t.Fatal("expected TogglePreview to enable preview once configured")
+	}
+	c.SetPreviewConfigured(false)
+	if s := c.Snapshot(); s.PreviewConfigured || s.PreviewEnabled {
+		t.Fatalf("forgetting credentials must also disable preview, got %+v", s)
+	}
+
+	// Discord disabled blocks preview enabling.
+	noDiscord := NewControls(false, false)
+	noDiscord.SetPreviewConfigured(true)
+	noDiscord.SetPreviewEnabled(true)
+	if noDiscord.Snapshot().PreviewEnabled {
+		t.Fatal("preview must stay disabled when Discord is disabled")
+	}
+}

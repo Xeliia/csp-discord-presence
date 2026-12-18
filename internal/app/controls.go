@@ -15,6 +15,8 @@ type Status struct {
 	State                         monitor.ActivityState
 	Discord, Tracking             bool
 	Paused, Hidden                bool
+	PreviewConfigured             bool
+	PreviewEnabled                bool
 	Connected, ClearFailed        bool
 	TrackingUnavailable, Retrying bool
 	Progress                      storage.Progress
@@ -57,6 +59,56 @@ func (c *Controls) toggle(pause bool) {
 	} else if c.status.Discord {
 		c.status.Hidden = !c.status.Hidden
 	}
+	c.wakeLocked()
+}
+
+// SetPreviewConfigured updates whether BYO Supabase storage is configured.
+// Disabling configuration always turns off PreviewEnabled as well.
+func (c *Controls) SetPreviewConfigured(configured bool) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.status.PreviewConfigured = configured
+	if !configured {
+		c.status.PreviewEnabled = false
+	}
+	c.wakeLocked()
+}
+
+// SetPreviewEnabled enables or disables Canvas Preview sharing for this run.
+// Enabling requires both Discord and configured preview credentials.
+func (c *Controls) SetPreviewEnabled(enabled bool) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if enabled && (!c.status.Discord || !c.status.PreviewConfigured) {
+		return
+	}
+	c.status.PreviewEnabled = enabled
+	c.wakeLocked()
+}
+
+// TogglePreview flips Canvas Preview sharing when permitted and returns the new state.
+func (c *Controls) TogglePreview() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.status.Discord || !c.status.PreviewConfigured {
+		c.status.PreviewEnabled = false
+		return false
+	}
+	c.status.PreviewEnabled = !c.status.PreviewEnabled
+	c.wakeLocked()
+	return c.status.PreviewEnabled
+}
+
+func (c *Controls) wakeLocked() {
 	// Coalesce rapid clicks, keeping the latest values.
 	select {
 	case c.wake <- struct{}{}:
