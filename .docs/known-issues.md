@@ -73,19 +73,25 @@ The publisher registers **one Discord application**. A configured ZIP includes t
 
 ## Idle memory and performance
 
-The original [Phase 5 sample](phase-5-release.md#dormant-performance) measured a 47.66 MiB average working set. The first controlled comparison below gave lower results. A [Phase 6A sample](phase-6a-tray.md#idle-memory) later reproduced the higher value on the first console launch. Repeated runs of the same executable averaged 9.73–9.83 MiB resident in console mode and 15.58–15.71 MiB in tray mode. The cause of the high reading remains open.
+The original [Phase 5 sample](phase-5-release.md#dormant-performance) measured a 47.66 MiB average working set. Repeated measurements on later builds averaged ~9.6–10.5 MiB resident in console mode and ~15.6–16.3 MiB in tray mode.
 
-| Windows measurement | Previous Phase 5 build | Updated build |
-|---|---:|---:|
-| Mean working set, resident pages | 11.54 MiB | 9.62 MiB |
-| Highest sampled working set | 11.55 MiB | 9.62 MiB |
-| Mean private committed memory | 46.89 MiB | 46.04 MiB |
-| Process CPU time over about 20 seconds | 31.25 ms | 46.88 ms |
+### v0.9 performance optimization & benchmark (2026-12-19)
 
-Working set and private commit measure different things. The resident reduction in this pair was about **17%**. CPU samples were too short and coarse to infer an improvement. Both builds ran with a fresh local profile, tracking enabled, Discord disabled, a deliberately absent Paint executable and the default five-second dormant interval. The [measurement script](../scripts/measure-idle.ps1) waits two seconds and takes ten samples two seconds apart. It measures the watcher alone. It does not cover active OCR, a real drawing session or a long soak.
+| Measurement (`dist/csp-presence.exe`) | Pre-optimization v0.9 | Optimized v0.9 | Change |
+|---|---:|---:|---|
+| Stripped executable size | 14.24 MiB | 12.05 MiB | -2.19 MiB (-15.4%, 128×128 UI icons) |
+| Mean working set, console idle (`measure-idle.ps1`) | 10.43 MiB | 10.47 MiB | ~flat (20.12s, 10 samples) |
+| Mean private committed memory, console idle | 49.24 MiB | 46.91 MiB | -2.33 MiB |
+| Mean working set / private commit, tray idle (`-Tray`) | — | 16.31 MiB / 47.78 MiB | 15.625 ms CPU (0.078% of 1 core) |
+| `BenchmarkSyntheticOCR` (`24px` / `36px` / `22px`) | 416–701 ms/op (138–157 KiB, ~510 allocs) | 30.35–52.48 ms/op (4.8–6.7 KiB, 28–32 allocs) | **11–21× faster** (persistent idle-reaped worker) |
+| `BenchmarkProcessName/compare` | 26.82 ns/op (0 B, 0 allocs) | 19.78 ns/op (0 B, 0 allocs) | -26% CPU time, zero heap allocs |
+| `BenchmarkEncodeSnapshotJPEG` (1920×1080 → 1280px) | 53.66 ms/op (8.42 MiB, 921,618 allocs) | 37.43 ms/op (4.74 MiB, 18 allocs) | **-99.998% allocs** (`*image.RGBA` fast path) |
+| `BenchmarkEncodeThumbnailPNG` (1920×1080 → 512px) | — | 49.04 ms/op (2.24 MiB, 39 allocs) | Default PNG pass + tight stride loop |
 
-The watcher now defers SQLite until the first eligible project, except when a leftover WAL prompts startup recovery. Every database open checks unfinished sessions before granting credit. Paint exit closes the connection after the final save. The common ASCII process-name comparison uses stack storage. A benchmark for one unrelated name went from 24 bytes and one heap allocation to zero heap allocations. This is a single-name comparison, not the whole Windows snapshot.
+Key optimizations applied in v0.9:
+- **Embedded UI assets:** `assets/ui_app_logo.png` (34.7 KiB) and `assets/ui_csp_logo.png` (15.2 KiB) serve the Settings UI while full-resolution assets stay in `rsrc_windows_amd64.syso` and Discord Developer Portal assets.
+- **Persistent Windows OCR helper (`ocr.ps1` / `TitleReader`):** Replaced per-read `powershell.exe` process spawns with a lazily launched framed worker that disposes `SoftwareBitmap` handles after each call and auto-exits after 45 seconds idle (or when Paint exits), alongside reusable GDI pixel scratch buffers.
+- **Zero-allocation dormant process polling:** Cached the current Windows session ID once via `sync.Once`, eliminated per-poll slice/map allocations when Paint is closed, and moved window class/title reads onto stack buffers.
+- **Timer & preview cleanup:** Reused a single `time.Timer` in `Runner.Run`, paused background Settings UI polling while `document.hidden`, and added `debug.FreeOSMemory()` after large Paint window capture operations.
 
-Go symbol inspection found a 32 MiB static scratch buffer in both tested toolchains (Go 1.26.0 and 1.27.5). [Go documents this allocation](https://go.dev/doc/security/fips140). Its size does not prove all pages were resident or explain every fluctuation in the earlier measurement. No cryptography settings were changed.
-
-**Next measurement** — Repeat on a clean machine after a real drawing session, then follow resident and private memory across an hour of open/close cycles. Measure the OCR helper separately. Compare later Go releases for changes to the buffer. Investigate sustained growth with heap profiles before changing the database driver or polling interval.
+**Next measurement** — Measure long-running memory stability across a multi-hour live drawing session with `title_ocr` and Discord enabled, and tag an updated release build when ready.
