@@ -23,6 +23,7 @@ A lightweight, native Windows Go companion for **Clip Studio Paint (CSP)** that 
 | [quality-of-life.md](./quality-of-life.md) | OCR safeguards, local project IDs, private history, session edits and retry verification |
 | [phase-6a-tray.md](./phase-6a-tray.md) | Windows notification icon, privacy, pause, local daily stats, memory checks and exit |
 | [canvas-preview.md](./canvas-preview.md) | Opt-in BYO Supabase Canvas Preview architecture, decisions, and live verification |
+| [ci-cd-plan.md](./ci-cd-plan.md) | Future GitHub Actions CI & tag-based release workflow plan (not yet implemented) |
 
 > **Note:** Earlier brainstorming drafts are stored locally in `.old-idea/` (gitignored).
 
