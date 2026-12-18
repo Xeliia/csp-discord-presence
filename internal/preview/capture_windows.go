@@ -6,15 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"time"
 	"unsafe"
 
+	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 	"golang.org/x/sys/windows"
 )
 
 const (
-	paintMainClass = "742DEA58-ED6B-4402-BC11-20DFC6D08040"
-	gaRoot         = 2
-	srccopy        = 0x00CC0020
+	paintMainClass   = "742DEA58-ED6B-4402-BC11-20DFC6D08040"
+	paintCanvasClass = paintMainClass + "-E583090D-0E1A-43a2-977A-5266782BDE30"
+	gaRoot           = 2
+	srccopy          = 0x00CC0020
 )
 
 var (
@@ -26,6 +29,7 @@ var (
 	procWindowAt   = user32.NewProc("WindowFromPoint")
 	procGetAncest  = user32.NewProc("GetAncestor")
 	procForeground = user32.NewProc("GetForegroundWindow")
+	procSetFgWin   = user32.NewProc("SetForegroundWindow")
 	procWinTextW   = user32.NewProc("GetWindowTextW")
 	procWinTextLen = user32.NewProc("GetWindowTextLengthW")
 	procClassNameW = user32.NewProc("GetClassNameW")
@@ -42,6 +46,58 @@ var (
 
 type winPoint struct{ x, y int32 }
 
+// FindPaintCaptureTarget locates a visible floating canvas or calibrated
+// docked Paint window ready for manual preview capture.
+func FindPaintCaptureTarget(exeNames []string, region *RegionStore) (hwnd uintptr, source string, err error) {
+	snap, err := monitor.PaintWindows(exeNames)
+	if err != nil {
+		return 0, "", err
+	}
+	if !snap.Running {
+		return 0, "", errors.New("Clip Studio Paint is not running")
+	}
+
+	var mainWin *monitor.Window
+	var floatingMin bool
+	for i := range snap.Windows {
+		w := &snap.Windows[i]
+		if w.Parent != 0 {
+			continue
+		}
+		if w.ClassName == paintCanvasClass && w.Title != "" {
+			if !w.Minimized {
+				return w.HWND, "caption", nil
+			}
+			floatingMin = true
+		}
+		if w.ClassName == paintMainClass && w.Title == "CLIP STUDIO PAINT" && mainWin == nil {
+			mainWin = w
+		}
+	}
+
+	if mainWin != nil {
+		if mainWin.Minimized {
+			return 0, "", errors.New("restore Clip Studio Paint before uploading a preview")
+		}
+		if !region.Configured() {
+			return 0, "", ErrRegionNotConfigured
+		}
+		return mainWin.HWND, "docked", nil
+	}
+	if floatingMin {
+		return 0, "", errors.New("restore your floating canvas window before uploading a preview")
+	}
+	return 0, "", errors.New("could not find an open Clip Studio Paint window")
+}
+
+// BringToFront focuses hwnd briefly so GDI capture sees an unobstructed canvas.
+func BringToFront(hwnd uintptr) {
+	if hwnd == 0 {
+		return
+	}
+	procSetFgWin.Call(hwnd)
+	time.Sleep(220 * time.Millisecond)
+}
 // ForegroundPaintWindow reports the foreground window handle when Paint's main
 // docked window is currently active.
 func ForegroundPaintWindow() (uintptr, bool) {
@@ -100,7 +156,7 @@ func CaptureCanvas(hwnd uintptr, source string, store *RegionStore) ([]byte, err
 	winW, winH := int(wr.Right-wr.Left), int(wr.Bottom-wr.Top)
 
 	var relX, relY, width, height int
-	if source == "window" {
+	if source == "caption" || source == "window" {
 		var cr windows.Rect
 		if ok, _, _ := procClientRect.Call(hwnd, uintptr(unsafe.Pointer(&cr))); ok == 0 {
 			return nil, errors.New("could not read floating canvas bounds")

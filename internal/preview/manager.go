@@ -6,12 +6,10 @@ import (
 	"log/slog"
 	"sync"
 	"time"
-
-	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
 
 var (
-	ErrRegionNotConfigured = errors.New("docked canvas area is not set up")
+	ErrRegionNotConfigured = errors.New("docked canvas area is not set up (choose Set up Canvas Area in the tray menu)")
 	ErrWindowMismatch      = errors.New("Paint window size changed since Canvas Area setup")
 	ErrWindowOccluded      = errors.New("Paint canvas is covered by another window")
 )
@@ -23,73 +21,31 @@ type StorageClient interface {
 	Delete(ctx context.Context, objectPath string) error
 }
 
-// Manager implements the single-snapshot-per-canvas-visit upload and cleanup lifecycle.
+// Manager holds the currently shared on-demand Canvas Preview thumbnail.
 type Manager struct {
 	Store     *Store
-	Capture   func(hwnd uintptr, source string) ([]byte, error)
 	NewClient func(Config) (StorageClient, error)
 	Log       *slog.Logger
 
 	mu         sync.Mutex
-	activeKey  string
-	attempted  bool
 	objectPath string
 	publicURL  string
 	activeCfg  Config
 }
 
-// Sync returns the active Canvas Preview URL for the current state/canvas, or ""
-// when Canvas Preview should fall back to the default static logo.
-func (m *Manager) Sync(ctx context.Context, enabled bool, state monitor.ActivityState, canvasKey string, hwnd uintptr, source string) string {
-	if m == nil {
-		return ""
+// Upload uploads pngData to the user's Supabase Storage bucket and makes it the
+// active Discord preview image, deleting any previously active preview object.
+func (m *Manager) Upload(ctx context.Context, pngData []byte) (int, error) {
+	if m == nil || m.Store == nil {
+		return 0, errors.New("preview store is unavailable")
 	}
-	if !enabled || canvasKey == "" || !previewVisibleState(state) {
-		m.Clear(ctx)
-		return ""
-	}
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if canvasKey != m.activeKey {
-		m.clearLocked(ctx)
-		m.activeKey = canvasKey
-		m.attempted = false
-	}
-	if m.publicURL != "" {
-		return m.publicURL
-	}
-	if state != monitor.StateDrawing || m.attempted {
-		return ""
-	}
-	if m.Store == nil || m.Capture == nil {
-		m.attempted = true
-		return ""
-	}
-
 	cfg, err := m.Store.Load()
 	if err != nil {
-		m.attempted = true
-		m.warn("Canvas Preview credentials unavailable", "error", err)
-		return ""
+		return 0, err
 	}
-
-	pngData, err := m.Capture(hwnd, source)
-	if errors.Is(err, ErrWindowOccluded) {
-		return ""
-	}
-	if err != nil {
-		m.attempted = true
-		m.warn("Canvas Preview capture skipped", "reason", err)
-		return ""
-	}
-
-	m.attempted = true
 	client, err := m.createClient(cfg)
 	if err != nil {
-		m.warn("Canvas Preview client error", "error", err)
-		return ""
+		return 0, err
 	}
 
 	baseCtx := ctx
@@ -101,50 +57,75 @@ func (m *Manager) Sync(ctx context.Context, enabled bool, state monitor.Activity
 
 	obj, err := client.UploadPNG(uploadCtx, pngData)
 	if err != nil {
-		m.warn("Canvas Preview upload failed", "error", err)
-		return ""
+		return 0, err
 	}
 	publicURL, err := client.PublicURL(obj)
 	if err != nil {
 		delCtx, delCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_ = client.Delete(delCtx, obj)
 		delCancel()
-		m.warn("Canvas Preview URL error", "error", err)
-		return ""
-	}
-	if err := m.Store.RecordPending(obj); err != nil {
-		m.warn("could not record preview cleanup state", "error", err)
+		return 0, err
 	}
 
+	m.mu.Lock()
+	prevObj, prevCfg := m.objectPath, m.activeCfg
 	m.objectPath = obj
 	m.publicURL = publicURL
 	m.activeCfg = cfg
-	m.info("Canvas Preview snapshot uploaded", "bytes", len(pngData))
-	return m.publicURL
+	m.mu.Unlock()
+
+	if err := m.Store.RecordPending(obj); err != nil {
+		m.warn("could not record preview cleanup state", "error", err)
+	}
+	if prevObj != "" && prevObj != obj {
+		m.deleteObject(baseCtx, prevCfg, prevObj)
+	}
+
+	m.info("Canvas Preview uploaded", "bytes", len(pngData))
+	return len(pngData), nil
 }
 
-// Clear deletes any active Canvas Preview object from Supabase and resets visit state.
-func (m *Manager) Clear(ctx context.Context) {
+// ActiveURL returns the currently active Supabase preview URL, or "" if none is shared.
+func (m *Manager) ActiveURL() string {
 	if m == nil {
-		return
+		return ""
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.clearLocked(ctx)
+	return m.publicURL
 }
 
-func (m *Manager) clearLocked(ctx context.Context) {
+// Clear deletes the active Canvas Preview object from Supabase and clears local state.
+func (m *Manager) Clear(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
 	obj := m.objectPath
 	cfg := m.activeCfg
-	m.activeKey = ""
-	m.attempted = false
 	m.objectPath = ""
 	m.publicURL = ""
 	m.activeCfg = Config{}
+	m.mu.Unlock()
+
 	if obj == "" {
-		return
+		return nil
 	}
 
+	if err := m.deleteObject(ctx, cfg, obj); err != nil {
+		m.warn("could not delete Canvas Preview object", "error", err)
+		return err
+	}
+	if m.Store != nil {
+		if err := m.Store.ClearPending(); err != nil {
+			m.warn("could not clear preview pending marker", "error", err)
+		}
+	}
+	m.info("Canvas Preview removed")
+	return nil
+}
+
+func (m *Manager) deleteObject(ctx context.Context, cfg Config, obj string) error {
 	baseCtx := context.Background()
 	if ctx != nil {
 		baseCtx = context.WithoutCancel(ctx)
@@ -154,19 +135,9 @@ func (m *Manager) clearLocked(ctx context.Context) {
 
 	client, err := m.createClient(cfg)
 	if err != nil {
-		m.warn("could not delete Canvas Preview object", "error", err)
-		return
+		return err
 	}
-	if err := client.Delete(delCtx, obj); err != nil {
-		m.warn("could not delete Canvas Preview object", "error", err)
-		return
-	}
-	if m.Store != nil {
-		if err := m.Store.ClearPending(); err != nil {
-			m.warn("could not clear preview pending marker", "error", err)
-		}
-	}
-	m.info("Canvas Preview deleted")
+	return client.Delete(delCtx, obj)
 }
 
 func (m *Manager) createClient(cfg Config) (StorageClient, error) {
@@ -186,8 +157,4 @@ func (m *Manager) warn(msg string, args ...any) {
 	if m.Log != nil {
 		m.Log.Warn(msg, args...)
 	}
-}
-
-func previewVisibleState(state monitor.ActivityState) bool {
-	return state == monitor.StateDrawing || state == monitor.StateBackground || state == monitor.StateIdle
 }
