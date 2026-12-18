@@ -1,6 +1,9 @@
 <p align="center">
-  <img src="assets/csp_logo.png" width="88" height="88" alt="">
+  <img src="assets/long_banner.png" alt="CSP Presence Banner" width="100%">
 </p>
+
+> [!IMPORTANT]
+> The current banner and app logo are temporary AI-generated placeholders. I will be hand-drawing custom assets for CSP Presence soon.
 
 # CSP Presence
 
@@ -385,7 +388,7 @@ Get-FileHash -Algorithm SHA256 .\dist\csp-presence-windows-amd64.zip
 
 The script creates the Windows executable, ZIP and matching `.sha256` file in `dist`. Distribute the ZIP and checksum together. The application ID and optional `-LogoAssetKey` are public and recoverable from the executable. The script also accepts `CSP_RELEASE_APP_ID` and `CSP_RELEASE_LOGO_ASSET`. Use `.\scripts\build-release.ps1 -Unconfigured` to omit the ID.
 
-The Windows icon uses the included [logo](assets/csp_logo.png). For images on Discord (including the bottom-right logo badge during Canvas Preview), the application owner can upload the logo and optional [workspace image](assets/csp_workspace.jpg) to the application's Rich Presence assets. Set `csp_logo_asset_key` and `csp_workspace_asset_key` under `[discord]` to their exact keys (or embed `-LogoAssetKey` at build time). The workspace falls back to the logo. Leave both blank for text only.
+The Windows icon uses the included [app logo](assets/app_logo.png). For images on Discord (including the bottom-right logo badge during Canvas Preview), the application owner can upload the [Discord logo](assets/csp_logo.png) and optional [workspace image](assets/csp_workspace.jpg) to the application's Rich Presence assets. Set `csp_logo_asset_key` and `csp_workspace_asset_key` under `[discord]` to their exact keys (or embed `-LogoAssetKey` at build time). The workspace falls back to the logo. Leave both blank for text only.
 
 </details>
 
@@ -396,7 +399,7 @@ The Windows icon uses the included [logo](assets/csp_logo.png). For images on Di
 go test ./...
 go vet ./...
 
-# Regenerate the Windows icon after changing assets/csp_logo.png
+# Regenerate the Windows icon after changing assets/app_logo.png
 go generate ./cmd/csp-presence
 
 # Measure the portable build with no other watcher running
