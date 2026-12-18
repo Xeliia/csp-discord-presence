@@ -53,7 +53,7 @@ func (p *Presenter) Activity(state monitor.ActivityState, doc document.Result, s
 	if label == "" && p.ShowName {
 		label = doc.Name
 	}
-	a := Activity{Details: "In Clip Studio Paint", Image: p.Logo}
+	a := Activity{Details: "Switching Canvases", Image: p.Logo}
 	switch state {
 	case monitor.StateCSPClosed:
 		return Activity{}

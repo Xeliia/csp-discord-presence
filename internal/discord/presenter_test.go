@@ -21,8 +21,8 @@ func TestPublicActivity(t *testing.T) {
 		state monitor.ActivityState
 		want  Activity
 	}{
-		{hidden, monitor.StateUnknown, Activity{Details: "In Clip Studio Paint"}},
-		{named, monitor.StateUnknown, Activity{Details: "In Clip Studio Paint"}},
+		{hidden, monitor.StateUnknown, Activity{Details: "Switching Canvases"}},
+		{named, monitor.StateUnknown, Activity{Details: "Switching Canvases"}},
 		{alias, monitor.StateUnknown, Activity{Details: "Project · Poster"}},
 		{alias, monitor.StateCSPClosed, Activity{}},
 		{alias, monitor.StateCSPWorkspace, Activity{Details: "Browsing Clip Studio", State: "No active canvas"}},

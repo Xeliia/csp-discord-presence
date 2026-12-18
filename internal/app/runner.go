@@ -324,7 +324,7 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		publicTotal = &r.projectTotal
 	}
 	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, publicTotal)
-	if r.CanvasPreview != nil && r.state != monitor.StateCSPClosed && r.state != monitor.StateMainMenu && r.state != monitor.StateCSPWorkspace {
+	if r.CanvasPreview != nil && (r.state == monitor.StateDrawing || r.state == monitor.StateBackground || r.state == monitor.StateIdle) {
 		if url := r.CanvasPreview.ActiveURL(); url != "" {
 			want.Image = url
 			if r.Presenter.Logo != "" {

@@ -351,7 +351,7 @@ func TestChangedCanvasUsesLatestActivity(t *testing.T) {
 	}
 	doc = document.Result{}
 	pollAt(&r, start.Add(3*discord.UpdateInterval))
-	if len(p.updates) != 2 || p.updates[1].Details != "In Clip Studio Paint" {
+	if len(p.updates) != 2 || p.updates[1].Details != "Switching Canvases" {
 		t.Fatal("stale document", p.updates)
 	}
 	p.updateErr = errors.New("disconnected")
@@ -363,5 +363,38 @@ func TestChangedCanvasUsesLatestActivity(t *testing.T) {
 	pollAt(&r, start.Add(4*discord.UpdateInterval+activeInterval))
 	if len(published) != 2 || published[1].State != "No active canvas" {
 		t.Fatal(published)
+	}
+}
+
+func TestCanvasPreviewHiddenWhenUnconfirmed(t *testing.T) {
+	p := &fakePresence{}
+	doc := document.Result{Name: "Art", Source: "caption"}
+	const previewURL = "https://proj.supabase.co/storage/v1/object/public/csp-previews/abc.png"
+	var published []discord.Activity
+	r := Runner{
+		Log:           slog.New(slog.DiscardHandler),
+		Observe:       func() (Sample, error) { return sample(true, doc), nil },
+		Presenter:     discord.Presenter{ShowName: true, Logo: "csp_logo"},
+		CanvasPreview: &fakePreviewProvider{url: previewURL},
+		Publish: func(a discord.Activity) (Presence, error) {
+			published = append(published, a)
+			return p, nil
+		},
+	}
+
+	start := time.Now()
+	pollAt(&r, start)
+	if len(published) != 1 || published[0].Image != previewURL || published[0].SmallImage != "csp_logo" {
+		t.Fatalf("expected Canvas Preview while drawing, got %+v", published)
+	}
+
+	doc = document.Result{}
+	pollAt(&r, start.Add(discord.UpdateInterval))
+	if len(p.updates) != 1 {
+		t.Fatalf("expected 1 update when unconfirmed, got %+v", p.updates)
+	}
+	got := p.updates[0]
+	if got.Details != "Switching Canvases" || got.Image != "csp_logo" || got.SmallImage != "" {
+		t.Fatalf("expected Switching Canvases with plain csp_logo, got %+v", got)
 	}
 }

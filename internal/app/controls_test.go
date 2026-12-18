@@ -246,7 +246,8 @@ func TestRunnerCanvasPreviewLifecycle(t *testing.T) {
 		t.Fatalf("expected active preview URL + CSP logo badge in Discord Image, got updates=%+v status=%+v", p.updates, c.Snapshot())
 	}
 
-	// Switching to background or brief OCR uncertainty keeps the manual preview active.
+	// Switching to background keeps the manual preview active; unconfirmed polls
+	// revert to Switching Canvases + normal CSP logo without deleting Supabase object.
 	obs.Observation.CSPForeground = false
 	pollAt(&r, start.Add(16*time.Second))
 	if len(p.updates) != 2 || p.updates[1].Image != previewURL {
@@ -255,8 +256,8 @@ func TestRunnerCanvasPreviewLifecycle(t *testing.T) {
 	obs.Observation = monitor.Observation{CSPRunning: true, CSPForeground: true, Inconclusive: true}
 	obs.Canvas = document.Selection{}
 	pollAt(&r, start.Add(32*time.Second))
-	if len(p.updates) != 3 || p.updates[2].Image != previewURL || fp.clearCalls != 0 {
-		t.Fatalf("expected preview URL preserved during unconfirmed poll, clears=%d updates=%+v", fp.clearCalls, p.updates)
+	if len(p.updates) != 3 || p.updates[2].Details != "Switching Canvases" || p.updates[2].Image != "csp_logo" || p.updates[2].SmallImage != "" || fp.clearCalls != 0 {
+		t.Fatalf("expected Switching Canvases with plain csp_logo and clears=0 during unconfirmed poll, clears=%d updates=%+v", fp.clearCalls, p.updates)
 	}
 
 	// Removing manual preview reverts Image to Logo and clears SmallImage badge.
