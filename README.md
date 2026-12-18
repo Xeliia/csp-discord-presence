@@ -10,13 +10,14 @@ Start it once and leave it running. It detects Paint even if you opened Paint fi
 
 **[Download v0.5 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/download/v0.5/csp-presence-windows-amd64.zip)** · [Release notes and SHA-256](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.5) · [Tested setup and limitations](#tested-setup-and-limitations)
 
-[Quick start](#quick-start) · [Paint Work time](#show-paints-work-time) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
+[Quick start](#quick-start) · [Paint Work time](#show-paints-work-time) · [Canvas Preview](#share-a-canvas-preview-byo-supabase) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
 
 ## Features
 
 - **Automatic Discord Rich Presence.** Show when you're drawing, taking a break or looking at references in another app. CSP Presence reconnects if Discord restarts.
 - **Session and project time.** See how long you've been drawing this session and how much time you've recorded on the same project across days. Project totals require a recognized, eligible canvas name.
 - **Paint Work time.** Show the hours and minutes from Paint's Information palette, including work from before you installed CSP Presence. [Set up the row once](#show-paints-work-time) and keep it visible.
+- **Optional Canvas Preview (BYO Supabase).** Manually upload a cropped snapshot of your canvas to Discord Rich Presence (with the CSP logo badge in the bottom-right corner) using your own private free Supabase project—zero automatic uploads while you draw.
 - **Windows tray controls.** Check today's time, projects and sessions. Hide your Discord activity, pause tracking or quit from the icon near the clock.
 - **Control over what you share.** Keep document names private, use a public label like *Sketchbook*, or share a recognized name and project total.
 - **Local drawing history.** Review sessions, correct project assignments and delete selected entries. You can keep recording time while Discord is closed.
@@ -90,7 +91,7 @@ A **docked** canvas shares the main Paint window with other tabs. Some versions,
 
 If preview shows `Drawing`, stop it with **Ctrl+C**. Run `.\csp-presence.exe -title-ocr` for normal operation or [save the setting](#save-your-settings) for future launches.
 
-This option uses Windows PowerShell and Windows text recognition (OCR) on a narrow, verified title strip in memory. It never saves or uploads the image. OCR can misread a name. Keep name sharing off for sensitive projects. A docked title expires after 30 seconds away from Paint. By default, only native window titles supply public dimensions.
+This option uses Windows PowerShell and Windows text recognition (OCR) on a narrow, verified title strip in memory. It never saves or uploads the image. OCR can misread a name. Keep name sharing off for sensitive projects. A docked title expires after 30 minutes away from Paint. By default, only native window titles supply public dimensions.
 
 Version 0.5 handles the small `*` Paint adds to an edited title on the tested setup. If the tray still says **Name unreadable**, Discord can show **Currently Drawing** and the session timer can run. Detach the tab to give the watcher a native title for local tracking. Earlier unnamed time cannot be assigned to a project.
 
@@ -106,6 +107,48 @@ For a drawing with 28 hours and 12 minutes in [Paint's Information palette](http
 The shortcut is active only during setup. It selects a narrow line at the pointer. Windows recognizes the text locally in memory. Only the location, window size and label checks are saved in `%LOCALAPPDATA%\CSPPresence\work-time.json`. No pixels or Work time values are saved there. The location applies to this Windows user across launches.
 
 If the palette is hidden, moved, covered or unreadable, the configured watcher leaves Work time off Discord. Restore the layout or repeat setup after resizing Paint or changing themes. **Forget Work time row…** removes the saved location. With time sharing on and no row configured, Discord labels locally recorded project time **Tracked**. To hide both kinds of time, set `show_project_time = false` and restart. The session stopwatch stays separate.
+
+## Share a canvas preview (BYO Supabase)
+
+If you want your Discord card to show a thumbnail of your drawing (with the Clip Studio Paint logo badge in the bottom-right corner), you can connect your **own free Supabase project**. Users who prefer the static CSP logo do not need a Supabase account.
+
+- **Manual uploads only.** Nothing is captured or uploaded automatically while you draw. Click **Upload Canvas Preview** (or **Update Canvas Preview**) in the tray whenever you want to publish a snapshot.
+- **Automatic cleanup.** The uploaded PNG (`≤ 256 KiB`) is deleted from your bucket when you click **Remove Canvas Preview**, **Hide Discord activity**, **Pause watcher**, close Paint, or **Exit CSP Presence** (and on the next startup after a crash). Discord's media proxy may briefly cache an active thumbnail.
+- **Use a dedicated empty project.** Never reuse a Supabase project that stores other app data.
+
+### 1. Create a dedicated Supabase project & bucket
+
+1. Create a new empty project on [Supabase](https://supabase.com/dashboard) (free tier).
+2. Open **SQL Editor** in that project and run [scripts/supabase-preview.sql](scripts/supabase-preview.sql):
+
+```sql
+do $setup$
+begin
+  if exists (select 1 from storage.buckets)
+     or exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects') then
+    raise exception 'Expected empty Storage with no object policies. No changes made.';
+  end if;
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+    values ('csp-previews', 'csp-previews', true, 262144, array['image/png']);
+end;
+$setup$;
+```
+
+> Why `public = true` with no policies? Discord rejects ~400-character signed URLs (`code 4000`), so `csp-previews` serves direct ~115-character URLs using unguessable 128-bit random filenames (`<32hex>.png`) while keeping `storage.objects` policies empty so anonymous users cannot list, upload, overwrite, or delete files.
+
+### 2. Grab your Project URL and Secret key
+
+1. **Project URL:** In Supabase, go to **Project Settings → Data API** and copy the **Project URL** (`https://<your-ref>.supabase.co`).
+2. **Secret key (`sb_secret_...`):** Go to **Project Settings → API Keys → Secret keys** (not *S3 Configuration*) and copy your `sb_secret_...` key.
+
+### 3. Configure CSP Presence in the system tray
+
+1. Right-click the CSP Presence tray icon → **Set up Canvas Preview (Supabase)…**
+2. Paste your **Project URL**, **Secret key**, and bucket (`csp-previews`), then click **Save & Test**. Your credentials are saved privately on this PC in `%LOCALAPPDATA%\CSPPresence\preview-supabase.json`.
+3. **For docked tabs:** Click **Set up Canvas Area…**, focus Paint, point at the **top-left** inside your canvas and press **`Ctrl+Shift+F9`**, then point at the **bottom-right** inside your canvas and press **`Ctrl+Shift+F9`**. *(Floating canvas windows capture automatically without calibration. Re-run this if you resize Paint or rearrange panels.)*
+4. Open a drawing and click **Upload Canvas Preview** in the tray menu. Discord updates within ~15 seconds. To show the small CSP logo in the bottom-right corner, set `csp_logo_asset_key` in your [settings](#save-your-settings) (see [Package a portable build](#build-from-source)).
+
+**Free-tier note:** Supabase's free tier does not bill API request counts, and at most one `≤ 256 KiB` PNG is stored at a time. Viewing the Supabase Dashboard itself polls management endpoints—closing the browser tab stops those dashboard requests completely. Note that Supabase pauses free projects after 7 days of zero activity (one-click restore in the dashboard).
 
 ## Run in the system tray
 
@@ -126,8 +169,12 @@ An unreadable name or an excluded default name still allows a session timer and 
 
 | Menu item | What it does |
 |---|---|
-| **Hide Discord activity** | Clears this app's presence while local tracking continues. Uncheck to start a fresh public timer. Shared project totals still include time tracked while hidden. |
-| **Pause watcher** | Clears presence and stops counting. Only Paint process checks continue. |
+| **Upload / Update Canvas Preview** | Manually captures your canvas (cropped to your canvas area) and uploads one compressed PNG (`≤ 256 KiB`) to your Supabase bucket for Discord. |
+| **Remove Canvas Preview** | Deletes the active preview PNG from your Supabase bucket and reverts Discord to the CSP logo. |
+| **Set up / Update Canvas Area…** | Uses `Ctrl+Shift+F9` twice to save your docked canvas bounds so Paint toolbars and panels are excluded. |
+| **Set up / Update / Forget Supabase Preview…** | Configures, tests, updates, or removes your local BYO Supabase Storage credentials. |
+| **Hide Discord activity** | Clears this app's presence (and removes any active Canvas Preview) while local tracking continues. Uncheck to start a fresh public timer. Shared project totals still include time tracked while hidden. |
+| **Pause watcher** | Clears presence (and removes any active Canvas Preview) and stops counting. Only Paint process checks continue. |
 | **Resume watcher** | Checks Paint again and respects your existing Hide setting. |
 | **Exit CSP Presence** | Finishes the current session, clears activity and removes the icon. |
 
@@ -332,13 +379,13 @@ To follow the portable guide from a source build, copy `config.example.toml` int
 <summary><strong>Package a portable build and configure Discord images</strong></summary>
 
 ```powershell
-.\scripts\build-release.ps1 -ApplicationId "<APPLICATION_ID>"
+.\scripts\build-release.ps1 -ApplicationId "<APPLICATION_ID>" -LogoAssetKey "csp_logo"
 Get-FileHash -Algorithm SHA256 .\dist\csp-presence-windows-amd64.zip
 ```
 
-The script creates the Windows executable, ZIP and matching `.sha256` file in `dist`. Distribute the ZIP and checksum together. The application ID is public and recoverable from the executable. The script also accepts `CSP_RELEASE_APP_ID`. Use `.\scripts\build-release.ps1 -Unconfigured` to omit the ID.
+The script creates the Windows executable, ZIP and matching `.sha256` file in `dist`. Distribute the ZIP and checksum together. The application ID and optional `-LogoAssetKey` are public and recoverable from the executable. The script also accepts `CSP_RELEASE_APP_ID` and `CSP_RELEASE_LOGO_ASSET`. Use `.\scripts\build-release.ps1 -Unconfigured` to omit the ID.
 
-The Windows icon uses the included [logo](assets/csp_logo.png). For images on Discord, the application owner can upload the logo and optional [workspace image](assets/csp_workspace.jpg) to the application's Rich Presence assets. Set `csp_logo_asset_key` and `csp_workspace_asset_key` under `[discord]` to their exact keys. The workspace falls back to the logo. Leave both blank for text only.
+The Windows icon uses the included [logo](assets/csp_logo.png). For images on Discord (including the bottom-right logo badge during Canvas Preview), the application owner can upload the logo and optional [workspace image](assets/csp_workspace.jpg) to the application's Rich Presence assets. Set `csp_logo_asset_key` and `csp_workspace_asset_key` under `[discord]` to their exact keys (or embed `-LogoAssetKey` at build time). The workspace falls back to the logo. Leave both blank for text only.
 
 </details>
 
@@ -359,6 +406,9 @@ go generate ./cmd/csp-presence
 # Inspect Paint titles locally without publishing activity
 go run ./cmd/csp-probe -once -discord-app-id=
 go run ./cmd/csp-probe -title-ocr -duration 30s -discord-app-id=
+
+# Test BYO Supabase Storage + Discord URL rendering with a synthetic 256x256 PNG (reads .env)
+go run ./cmd/csp-probe -test-preview -discord-app-id "<APPLICATION_ID>" -duration 25s
 ```
 
 The diagnostic probe can print private window titles and recognized names. Use the watcher's `-preview` mode for a name-free state log.
