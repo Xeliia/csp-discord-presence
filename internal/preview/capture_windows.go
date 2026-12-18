@@ -140,6 +140,81 @@ func RegionFromScreenPoints(hwnd uintptr, x1, y1, x2, y2 int) (Region, error) {
 	return r, nil
 }
 
+// CapturePaintWindowSnapshot captures Paint's main docked window in memory as a
+// JPEG preview image and returns its encoded bytes alongside Paint's exact window
+// dimensions so visual crop coordinates map 1:1 back to Paint.
+func CapturePaintWindowSnapshot(exeNames []string) (jpegBytes []byte, winW, winH int, err error) {
+	snap, err := monitor.PaintWindows(exeNames)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	if !snap.Running {
+		return nil, 0, 0, errors.New("Clip Studio Paint is not running. Open Paint first, then click Capture Paint Window.")
+	}
+
+	var mainWin *monitor.Window
+	for i := range snap.Windows {
+		w := &snap.Windows[i]
+		if w.Parent == 0 && w.ClassName == paintMainClass && w.Title == "CLIP STUDIO PAINT" {
+			mainWin = w
+			break
+		}
+	}
+	if mainWin == nil {
+		return nil, 0, 0, errors.New("Could not find Clip Studio Paint's main window.")
+	}
+	if mainWin.Minimized {
+		return nil, 0, 0, errors.New("Restore Clip Studio Paint from the taskbar before capturing.")
+	}
+
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	prevFg, _, _ := procForeground.Call()
+	if prevFg != 0 && prevFg != mainWin.HWND {
+		defer procSetFgWin.Call(prevFg)
+	}
+	BringToFront(mainWin.HWND)
+
+	wr, ok := getWindowRect(mainWin.HWND)
+	if !ok {
+		return nil, 0, 0, errors.New("could not read Paint window bounds")
+	}
+	winW, winH = int(wr.Right-wr.Left), int(wr.Bottom-wr.Top)
+	if winW < 320 || winH < 200 {
+		return nil, 0, 0, errors.New("Paint window is too small to capture")
+	}
+
+	bgra, err := readWindowRegionBGRA(mainWin.HWND, wr, 0, 0, winW, winH)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	jpegBytes, err = EncodeSnapshotJPEG(bgra, winW, winH, 1280)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return jpegBytes, winW, winH, nil
+}
+
+// CaptureActiveCanvas locates an active floating or calibrated docked Paint
+// canvas, brings it briefly to front, captures its PNG bytes, and restores the
+// prior foreground window.
+func CaptureActiveCanvas(exeNames []string, region *RegionStore) ([]byte, error) {
+	hwnd, source, err := FindPaintCaptureTarget(exeNames, region)
+	if err != nil {
+		return nil, err
+	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	prevFg, _, _ := procForeground.Call()
+	if prevFg != 0 && prevFg != hwnd {
+		defer procSetFgWin.Call(prevFg)
+	}
+	BringToFront(hwnd)
+	return CaptureCanvas(hwnd, source, region)
+}
+
 // CaptureCanvas captures the floating client area or calibrated docked canvas
 // from hwnd's window DC, downscales it in memory, and returns PNG bytes.
 func CaptureCanvas(hwnd uintptr, source string, store *RegionStore) ([]byte, error) {

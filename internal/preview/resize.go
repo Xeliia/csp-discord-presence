@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/jpeg"
 	"image/png"
 )
 
@@ -33,6 +34,27 @@ func EncodeThumbnailPNG(bgra []byte, srcW, srcH int) ([]byte, error) {
 		}
 	}
 	return nil, fmt.Errorf("thumbnail exceeds %d byte limit even at smallest size", MaxImageBytes)
+}
+
+// EncodeSnapshotJPEG downsamples top-down 32-bit BGRA pixels into a JPEG
+// suitable for previewing Paint's full window inside the Settings UI.
+func EncodeSnapshotJPEG(bgra []byte, srcW, srcH, maxSide int) ([]byte, error) {
+	if srcW <= 0 || srcH <= 0 {
+		return nil, errors.New("capture dimensions must be positive")
+	}
+	if len(bgra) < srcW*srcH*4 {
+		return nil, fmt.Errorf("capture buffer too short: got %d, need %d", len(bgra), srcW*srcH*4)
+	}
+	if maxSide <= 0 {
+		maxSide = 1280
+	}
+	dstW, dstH := fitBounds(srcW, srcH, maxSide)
+	img := downsampleBGRA(bgra, srcW, srcH, dstW, dstH)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 85}); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func fitBounds(srcW, srcH, maxSide int) (int, int) {

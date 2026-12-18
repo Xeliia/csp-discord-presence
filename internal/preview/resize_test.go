@@ -2,6 +2,7 @@ package preview
 
 import (
 	"bytes"
+	"image/jpeg"
 	"image/png"
 	"testing"
 )
@@ -82,5 +83,30 @@ func TestEncodeThumbnailPNGValidation(t *testing.T) {
 	}
 	if _, err := EncodeThumbnailPNG([]byte{1, 2, 3}, 10, 10); err == nil {
 		t.Fatal("expected error for short buffer")
+	}
+}
+
+func TestEncodeSnapshotJPEGAspectAndClamp(t *testing.T) {
+	w, h := 1920, 1080
+	bgra := make([]byte, w*h*4)
+	for i := 0; i < len(bgra); i += 4 {
+		bgra[i] = 30
+		bgra[i+1] = 80
+		bgra[i+2] = 200
+		bgra[i+3] = 255
+	}
+	out, err := EncodeSnapshotJPEG(bgra, w, h, 1280)
+	if err != nil {
+		t.Fatalf("EncodeSnapshotJPEG failed: %v", err)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatalf("jpeg.Decode failed: %v", err)
+	}
+	if img.Bounds().Dx() != 1280 || img.Bounds().Dy() != 720 {
+		t.Fatalf("got %dx%d, want 1280x720", img.Bounds().Dx(), img.Bounds().Dy())
+	}
+	if _, err := EncodeSnapshotJPEG(nil, 0, 10, 1280); err == nil {
+		t.Fatal("expected error for invalid dimensions")
 	}
 }
