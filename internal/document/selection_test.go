@@ -131,14 +131,15 @@ func TestDockedAgreementAndExpiry(t *testing.T) {
 	check(8, "Poster", "")
 	check(10, "Poster", "Poster")
 	s.Focus = monitor.FocusOther
-	check(39, "", "Poster")
-	check(40, "", "")
+	check(120, "", "Poster")
+	check(1809, "", "Poster")
+	check(1810, "", "")
 	s.Focus = monitor.FocusPaint
-	check(42, "Poster", "")
+	check(1812, "Poster", "")
 	s.Focus = monitor.FocusUnknown
-	check(43, "", "")
+	check(1813, "", "")
 	s.Focus = monitor.FocusPaint
-	check(44, "Poster", "")
-	check(46, "Poster", "Poster")
-	check(160, "Poster", "")
+	check(1814, "Poster", "")
+	check(1816, "Poster", "Poster")
+	check(1900, "Poster", "")
 }

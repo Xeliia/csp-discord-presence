@@ -6,7 +6,10 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
 )
 
-const dockedLifetime = 30 * time.Second
+const (
+	pendingLifetime          = 30 * time.Second
+	backgroundDockedLifetime = 30 * time.Minute
+)
 
 // Selection identifies the Paint window where a document was last confirmed.
 // A display name alone cannot distinguish two separate floating canvases.
@@ -43,12 +46,18 @@ func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
 	// Only a foreground reading can renew a docked title. Use wall time too
 	// because some Windows clocks exclude time spent in sleep.
 	age := now.Round(0).Sub(r.confirmedAt.Round(0))
-	lifetime := dockedLifetime
+	pendingLife := pendingLifetime
 	if s.Focus == monitor.FocusPaint {
-		lifetime = max(lifetime, 3*r.PollInterval)
+		pendingLife = max(pendingLife, 3*r.PollInterval)
 	}
-	if age < 0 || age >= lifetime || now.Sub(r.confirmedAt) >= lifetime {
+	if age < 0 || age >= pendingLife || now.Sub(r.confirmedAt) >= pendingLife {
 		pending = Selection{}
+	}
+	lastLife := backgroundDockedLifetime
+	if s.Focus == monitor.FocusPaint {
+		lastLife = pendingLife
+	}
+	if age < 0 || age >= lastLife || now.Sub(r.confirmedAt) >= lastLife {
 		if r.last.Source == "ocr" {
 			r.last = Selection{}
 		}
