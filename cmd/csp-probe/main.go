@@ -23,6 +23,8 @@ func main() {
 	children := flag.Bool("children", false, "include visible Paint child window classes and captions")
 	ocr := flag.Bool("title-ocr", false, "use local Windows OCR on the focused Paint title bar and print its text")
 	appID := flag.String("discord-app-id", os.Getenv("CSP_DISCORD_APP_ID"), "optional Discord Application ID to test SET_ACTIVITY")
+	testPreview := flag.Bool("test-preview", false, "run synthetic-image Supabase Storage + Discord URL probe and exit")
+	envPath := flag.String("env", ".env", "path to .env file for -test-preview")
 	flag.Parse()
 	if *interval <= 0 || *duration < 0 {
 		fmt.Fprintln(os.Stderr, "interval must be positive and duration must be non-negative")
@@ -31,6 +33,18 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if *testPreview {
+		hold := *duration
+		if hold == 0 {
+			hold = 20 * time.Second
+		}
+		if err := runPreviewProbe(ctx, *envPath, *appID, hold); err != nil {
+			fmt.Fprintf(os.Stderr, "preview probe error: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	fmt.Println("=== CSP Presence — Phase 0 Feasibility Probe ===")
 
