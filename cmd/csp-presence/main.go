@@ -22,6 +22,7 @@ import (
 	"github.com/Xeliia/csp-discord-presence/internal/discord"
 	"github.com/Xeliia/csp-discord-presence/internal/document"
 	"github.com/Xeliia/csp-discord-presence/internal/monitor"
+	"github.com/Xeliia/csp-discord-presence/internal/preview"
 	"github.com/Xeliia/csp-discord-presence/internal/storage"
 	"github.com/Xeliia/csp-discord-presence/internal/tracker"
 	"github.com/Xeliia/csp-discord-presence/internal/tray"
@@ -118,11 +119,19 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 	}
 	path, _ := historyPath()
 	setup := tray.WorkSetup{TitleOCR: title != nil, Share: opts.Discord.ShowTime && opts.Discord.Enabled}
+	var previewStore *preview.Store
 	if path != "" {
-		setup.Reader = document.OpenWorkReader(filepath.Join(filepath.Dir(path), "work-time.json"))
+		appDir := filepath.Dir(path)
+		setup.Reader = document.OpenWorkReader(filepath.Join(appDir, "work-time.json"))
 		sampler.WorkTime = func(w monitor.Window) document.WorkTime {
 			return setup.Reader.Read(w, title)
 		}
+		previewStore = preview.OpenStore(appDir)
+		cleanCtx, cancelClean := context.WithTimeout(ctx, 5*time.Second)
+		if err := previewStore.CleanupPending(cleanCtx); err != nil {
+			logger.Warn("could not clean up leftover preview object", "error", err)
+		}
+		cancelClean()
 	}
 	runner := app.Runner{
 		Log:             logger,
@@ -172,8 +181,9 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		ctx, cancel = context.WithCancel(ctx)
 		defer cancel()
 		controls := app.NewControls(opts.Discord.Enabled, opts.Tracking.Enabled)
+		controls.SetPreviewConfigured(previewStore.Configured())
 		// A missing path also prevents openHistory from making a tracker.
-		icon, err := tray.Start(controls, path, cancel, setup)
+		icon, err := tray.Start(controls, path, cancel, setup, tray.PreviewSetup{Store: previewStore})
 		if err != nil {
 			return fmt.Errorf("could not create the tray icon: %w. Try -tray=false for console mode", err)
 		} else {
