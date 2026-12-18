@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csp-token" content="__CSP_TOKEN__">
+  <title>Settings — CSP Presence</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Settings sections">
+      <div class="brand">
+        <img src="/logo.png" alt="" class="brand-logo" width="28" height="28">
+        <div class="brand-text">
+          <span class="brand-name">CSP Presence</span>
+          <span class="brand-version" id="sidebar-version">Settings</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-tab="welcome" type="button">Welcome</button>
+        <button class="nav-item" data-tab="general" type="button">General</button>
+        <button class="nav-item" data-tab="discord" type="button">Discord</button>
+        <button class="nav-item" data-tab="preview" type="button">Canvas Preview</button>
+        <button class="nav-item" data-tab="tracking" type="button">Tracking</button>
+        <button class="nav-item" data-tab="about" type="button">About</button>
+      </nav>
+
+      <div class="sidebar-status">
+        <div class="status-line">
+          <span class="dot" id="sidebar-dot"></span>
+          <span id="sidebar-activity">Connecting…</span>
+        </div>
+        <div class="status-sub" id="sidebar-connection">Checking watcher</div>
+      </div>
+    </aside>
+
+    <main class="content">
+      <div class="content-inner">
+        <div class="banner error hidden" id="load-error"></div>
+
+        <!-- WELCOME -->
+        <section class="panel active" data-panel="welcome">
+          <header class="panel-header">
+            <h1>Welcome to CSP Presence</h1>
+            <p class="lead">
+              CSP Presence runs quietly in your Windows system tray, detects when you are drawing in Clip Studio Paint,
+              updates your Discord Rich Presence, and keeps track of how long you spend on each drawing locally.
+            </p>
+          </header>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Live watcher status</h2>
+              <div class="pill-group">
+                <button class="btn-secondary" id="btn-hide" type="button">Hide Discord</button>
+                <button class="btn-secondary" id="btn-pause" type="button">Pause watcher</button>
+              </div>
+            </div>
+            <div class="stat-grid">
+              <div class="stat">
+                <span class="stat-label">Activity</span>
+                <strong id="live-activity">—</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Discord</span>
+                <strong id="live-connection">—</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Today's drawing time</span>
+                <strong id="live-today">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>What each part does</h2>
+            <div class="guide-list">
+              <div class="guide-item">
+                <div>
+                  <h3>Discord Rich Presence</h3>
+                  <p>Shows friends when you are browsing the menu, actively drawing, away/idle, or checking references in another app—plus optional canvas dimensions and Work time.</p>
+                </div>
+                <button class="btn-link" data-jump="discord" type="button">Configure Discord</button>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <h3>Canvas Preview (BYO Supabase)</h3>
+                  <p>Manually uploads one cropped snapshot of your artwork from the tray so your drawing replaces the Discord logo, with the CSP icon in the bottom-right corner.</p>
+                </div>
+                <button class="btn-link" data-jump="preview" type="button">Open Canvas Preview</button>
+              </div>
+              <div class="guide-item">
+                <div>
+                  <h3>Local drawing history</h3>
+                  <p>Records active drawing sessions in a private SQLite database on your PC so your cumulative project time survives restarts without uploading anything.</p>
+                </div>
+                <button class="btn-link" data-jump="tracking" type="button">Tracking options</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Need help?</h2>
+            <ul class="help-links">
+              <li><a href="https://github.com/Xeliia/csp-discord-presence#readme" target="_blank" rel="noreferrer">Read the setup guide and README on GitHub</a></li>
+              <li><a href="https://github.com/Xeliia/csp-discord-presence/blob/main/.docs/known-issues.md" target="_blank" rel="noreferrer">Check known issues and tested hardware</a></li>
+              <li><a href="https://github.com/Xeliia/csp-discord-presence/issues" target="_blank" rel="noreferrer">Report a bug or request a feature</a></li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- GENERAL -->
+        <section class="panel" data-panel="general">
+          <header class="panel-header">
+            <h1>General</h1>
+            <p class="lead">Control startup behavior, tray icon visibility, and how Clip Studio Paint tabs are detected.</p>
+          </header>
+
+          <div class="card">
+            <h2>Startup and window</h2>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="g-tray">Run in system tray</label>
+                <p>Shows controls near the Windows clock instead of keeping a console window open.</p>
+              </div>
+              <label class="switch"><input id="g-tray" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="g-exit">Exit when Clip Studio Paint closes</label>
+                <p>Wait for Paint to open once, then close CSP Presence automatically when Paint exits. Leave off for an always-ready tray watcher.</p>
+              </div>
+              <label class="switch"><input id="g-exit" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="g-startup">Start with Windows preference</label>
+                <p>Marks your preference in <code>config.toml</code>. After saving, run <code>.\csp-presence.exe -startup apply</code> from your permanent folder to register or remove the Windows login entry.</p>
+              </div>
+              <label class="switch"><input id="g-startup" type="checkbox"><span></span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Paint detection</h2>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="g-ocr">Recognize docked canvas tabs (title OCR)</label>
+                <p>Uses local Windows text recognition in memory on the focused Paint title bar to read docked tab names and dimensions. Never saves screenshots or uploads text.</p>
+              </div>
+              <label class="switch"><input id="g-ocr" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="p-names">Paint executable names</label>
+                <p>Comma-separated Windows process names to monitor (never include <code>CLIPStudio.exe</code>, which is only the launcher hub).</p>
+              </div>
+              <input id="p-names" type="text" class="input" placeholder="CLIPStudioPaint.exe">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="g-log">Log level</label>
+                <p>Controls diagnostic verbosity in console mode (<code>debug</code>, <code>info</code>, <code>warn</code>, or <code>error</code>).</p>
+              </div>
+              <select id="g-log" class="input input-sm">
+                <option value="debug">debug</option>
+                <option value="info">info</option>
+                <option value="warn">warn</option>
+                <option value="error">error</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- DISCORD -->
+        <section class="panel" data-panel="discord">
+          <header class="panel-header">
+            <h1>Discord</h1>
+            <p class="lead">Choose what appears on your Discord profile and test how your Rich Presence card looks.</p>
+          </header>
+
+          <div class="card">
+            <h2>Live card preview</h2>
+            <div class="discord-card">
+              <div class="discord-art">
+                <img src="/logo.png" alt="" class="discord-large">
+                <img src="/logo.png" alt="" class="discord-small hidden" id="preview-small-badge" title="Clip Studio Paint">
+              </div>
+              <div class="discord-meta">
+                <div class="discord-app">Clip Studio Paint</div>
+                <div class="discord-details" id="mock-details">Currently Drawing</div>
+                <div class="discord-state" id="mock-state">3500 × 4500 px</div>
+                <div class="discord-timer">0:06</div>
+              </div>
+            </div>
+            <p class="hint" id="mock-hint">When a Canvas Preview is uploaded, your artwork replaces the large image and <code>csp_logo_asset_key</code> appears in the bottom-right corner.</p>
+          </div>
+
+          <div class="card">
+            <h2>Presence visibility</h2>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-enabled">Publish Discord Rich Presence</label>
+                <p>Turn off to record local drawing history completely offline without connecting to Discord.</p>
+              </div>
+              <label class="switch"><input id="d-enabled" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-name">Show document name on Discord</label>
+                <p>Displays <strong>Drawing: Artwork</strong> instead of generic <strong>Currently Drawing</strong>. Turn off for private or NDA work.</p>
+              </div>
+              <label class="switch"><input id="d-name" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-priv-name">Allow name sharing even when private history is on</label>
+                <p>Required only if you use pseudonyms in your local database while still showing canvas names on Discord.</p>
+              </div>
+              <label class="switch"><input id="d-priv-name" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-dims">Show canvas dimensions</label>
+                <p>Shows pixel size (e.g. <code>3500 × 4500 px</code>) when read from a native floating window title.</p>
+              </div>
+              <label class="switch"><input id="d-dims" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-docked-dims">Allow cross-checked dimensions on docked tabs</label>
+                <p>Shows docked tab dimensions when two scaled title OCR readings agree. Requires title OCR and Show canvas dimensions.</p>
+              </div>
+              <label class="switch"><input id="d-docked-dims" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-time">Show Paint Work time or tracked total</label>
+                <p>Shares Paint's calibrated <strong>Work time</strong> row, or your locally recorded <strong>Tracked</strong> total when no row is set up.</p>
+              </div>
+              <label class="switch"><input id="d-time" type="checkbox"><span></span></label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Application &amp; art assets</h2>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-appid">Discord Application ID</label>
+                <p>Leave blank to use the release's built-in ID (or <code>CSP_DISCORD_APP_ID</code>). Required when running plain source builds.</p>
+              </div>
+              <input id="d-appid" type="text" class="input" placeholder="Optional numeric ID">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-user">Pin Discord username</label>
+                <p>Useful if multiple Discord accounts run on one PC. Enter your unique username without <code>@</code> so other accounts stay untouched.</p>
+              </div>
+              <input id="d-user" type="text" class="input" placeholder="Optional username">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-logo">CSP logo asset key</label>
+                <p>Art Asset key uploaded in your Discord Developer Portal (e.g. <code>csp_logo</code>). Also powers the bottom-right logo badge during Canvas Preview.</p>
+              </div>
+              <input id="d-logo" type="text" class="input" placeholder="csp_logo">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="d-workspace">Workspace asset key</label>
+                <p>Optional Art Asset key shown when Paint or Clip Studio Start has no canvas open. Falls back to the CSP logo key.</p>
+              </div>
+              <input id="d-workspace" type="text" class="input" placeholder="Optional asset key">
+            </div>
+          </div>
+        </section>
+
+        <!-- CANVAS PREVIEW -->
+        <section class="panel" data-panel="preview">
+          <header class="panel-header">
+            <h1>Canvas Preview</h1>
+            <p class="lead">Share a cropped snapshot of your current artwork on Discord using your own free Supabase Storage bucket.</p>
+          </header>
+
+          <div class="card">
+            <h2>Current setup status</h2>
+            <div class="stat-grid">
+              <div class="stat">
+                <span class="stat-label">BYO Supabase credentials</span>
+                <strong id="pv-cred-status">Checking…</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Docked Canvas Area</span>
+                <strong id="pv-region-status">Checking…</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label">Active Discord preview</span>
+                <strong id="pv-active-status">Checking…</strong>
+              </div>
+            </div>
+            <p class="hint">
+              Manual uploads only: CSP Presence never captures or uploads frames automatically while you draw. Use
+              <strong>Upload Canvas Preview</strong> / <strong>Remove Canvas Preview</strong> from the tray menu whenever you want to update Discord.
+            </p>
+          </div>
+
+          <div class="card">
+            <h2>Visual Canvas Area picker (coming next)</h2>
+            <p class="hint">
+              Right now you can configure Supabase and calibrate your docked Canvas Area from the tray menu (<strong>Set up Canvas Preview (Supabase)…</strong> and <strong>Set up Canvas Area…</strong> with <code>Ctrl+Shift+F9</code>).
+              The next update adds an interactive Paint window snapshot viewer right here so you can drag-select your canvas area visually.
+            </p>
+          </div>
+        </section>
+
+        <!-- TRACKING -->
+        <section class="panel" data-panel="tracking">
+          <header class="panel-header">
+            <h1>Tracking</h1>
+            <p class="lead">Configure local SQLite session history, idle detection, and polling intervals.</p>
+          </header>
+
+          <div class="card">
+            <h2>History &amp; privacy</h2>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="t-enabled">Save local drawing history</label>
+                <p>Records session timestamps and cumulative active time per drawing in <code>%LOCALAPPDATA%\CSPPresence\history.db</code>.</p>
+              </div>
+              <label class="switch"><input id="t-enabled" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="t-private">Private history (pseudonymous IDs)</label>
+                <p>Stores keyed pseudonyms instead of readable canvas names for new projects while preserving durations and totals.</p>
+              </div>
+              <label class="switch"><input id="t-private" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="t-bg">Count background time</label>
+                <p>Keep counting project time even when another app (like a browser or PureRef) is in the foreground.</p>
+              </div>
+              <label class="switch"><input id="t-bg" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="t-idle">Count idle time</label>
+                <p>Keep counting project time even after you step away past the idle threshold.</p>
+              </div>
+              <label class="switch"><input id="t-idle" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="t-unsaved">Track default/unsaved names</label>
+                <p>Create temporary session records for default names such as <code>Illustration1</code> or <code>Untitled</code>.</p>
+              </div>
+              <label class="switch"><input id="t-unsaved" type="checkbox"><span></span></label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="t-patterns">Extra ignored default name patterns</label>
+                <p>Comma-separated wildcard patterns (e.g. <code>イラスト*, Sin título*</code>) treated as unsaved unless tracking unsaved names is on.</p>
+              </div>
+              <input id="t-patterns" type="text" class="input" placeholder="Optional comma-separated patterns">
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Timing &amp; polling intervals</h2>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="a-idle">Idle threshold (minutes)</label>
+                <p>Minutes of no mouse, keyboard, or pen input before a focused canvas switches to Idle / AFK (1–1440).</p>
+              </div>
+              <input id="a-idle" type="number" min="1" max="1440" class="input input-sm">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="a-poll">Active monitor interval (seconds)</label>
+                <p>How often Paint is checked while running (1–60).</p>
+              </div>
+              <input id="a-poll" type="number" min="1" max="60" class="input input-sm">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="a-dormant">Dormant check interval (seconds)</label>
+                <p>How often CSP Presence checks whether Paint launched while closed (1–300).</p>
+              </div>
+              <input id="a-dormant" type="number" min="1" max="300" class="input input-sm">
+            </div>
+            <div class="setting-row">
+              <div class="setting-info">
+                <label for="t-checkpoint">SQLite checkpoint interval (seconds)</label>
+                <p>How often active drawing progress is flushed to disk for crash safety (1–3600).</p>
+              </div>
+              <input id="t-checkpoint" type="number" min="1" max="3600" class="input input-sm">
+            </div>
+          </div>
+        </section>
+
+        <!-- ABOUT -->
+        <section class="panel" data-panel="about">
+          <header class="panel-header">
+            <h1>About CSP Presence</h1>
+            <p class="lead">Lightweight native Windows companion for Clip Studio Paint written in Go.</p>
+          </header>
+
+          <div class="card">
+            <h2>Details &amp; local files</h2>
+            <div class="about-rows">
+              <div><span>Version</span><strong id="about-version">—</strong></div>
+              <div><span>Settings file</span><code id="about-config-path">—</code></div>
+              <div><span>Tested baseline</span><strong>Clip Studio Paint PRO 4.0.3 · Windows 10/11 x64 · Gaomon Wintab</strong></div>
+              <div><span>Privacy boundary</span><strong>Never modifies CSP files, logs keystrokes, or uploads artwork unless you click Upload Canvas Preview.</strong></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="save-bar hidden" id="save-bar">
+        <span class="save-message" id="save-message">You have unsaved changes.</span>
+        <div class="save-actions">
+          <button class="btn-secondary" id="btn-discard" type="button">Discard</button>
+          <button class="btn-primary" id="btn-save" type="button">Save settings</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
