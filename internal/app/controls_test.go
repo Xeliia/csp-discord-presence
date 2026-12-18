@@ -203,3 +203,78 @@ func TestPreviewControls(t *testing.T) {
 		t.Fatal("preview must stay disabled when Discord is disabled")
 	}
 }
+
+type fakePreviewProvider struct {
+	syncCalls  int
+	clearCalls int
+	url        string
+	lastKey    string
+}
+
+func (f *fakePreviewProvider) Sync(_ context.Context, enabled bool, state monitor.ActivityState, canvasKey string, _ uintptr, _ string) string {
+	if !enabled || (state != monitor.StateDrawing && state != monitor.StateBackground && state != monitor.StateIdle) {
+		f.clearCalls++
+		return ""
+	}
+	f.syncCalls++
+	f.lastKey = canvasKey
+	return f.url
+}
+
+func (f *fakePreviewProvider) Clear(_ context.Context) {
+	f.clearCalls++
+}
+
+func TestRunnerCanvasPreviewLifecycle(t *testing.T) {
+	c := NewControls(true, false)
+	c.SetPreviewConfigured(true)
+	c.SetPreviewEnabled(true)
+
+	p := new(fakePresence)
+	fp := &fakePreviewProvider{url: "https://example.supabase.co/storage/v1/object/public/csp-previews/abc.png"}
+	obs := Sample{
+		Observation: monitor.Observation{CSPRunning: true, CSPForeground: true, HasActiveDocument: true},
+		Canvas:      document.Selection{Result: document.Result{Name: "Poster", Source: "window"}, PID: 7, HWND: 99},
+	}
+
+	r := Runner{
+		Log:           slog.New(slog.DiscardHandler),
+		Controls:      c,
+		CanvasPreview: fp,
+		Presenter:     discord.Presenter{Logo: "csp_logo"},
+		Observe:       func() (Sample, error) { return obs, nil },
+		Publish:       func(a discord.Activity) (Presence, error) { return p, p.Update(a) },
+	}
+
+	start := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	pollAt(&r, start)
+	if len(p.updates) != 1 || p.updates[0].Image != fp.url {
+		t.Fatalf("expected preview URL in Discord Image, got %+v", p.updates)
+	}
+
+	// Switching to background keeps the preview URL frozen.
+	obs.Observation.CSPForeground = false
+	pollAt(&r, start.Add(16*time.Second))
+	if len(p.updates) != 2 || p.updates[1].Image != fp.url {
+		t.Fatalf("expected preview URL preserved in background, got %+v", p.updates)
+	}
+
+	// Turning off Share Canvas Preview clears provider and reverts Image to Logo.
+	obs.Observation.CSPForeground = true
+	c.SetPreviewEnabled(false)
+	pollAt(&r, start.Add(32*time.Second))
+	if fp.clearCalls == 0 || len(p.updates) != 3 || p.updates[2].Image != "csp_logo" {
+		t.Fatalf("expected clear + logo revert when disabled, clears=%d updates=%+v", fp.clearCalls, p.updates)
+	}
+
+	// Re-enable, then Paint exits -> clears preview.
+	c.SetPreviewEnabled(true)
+	pollAt(&r, start.Add(48*time.Second))
+	obs.Observation = monitor.Observation{CSPRunning: false}
+	obs.Canvas = document.Selection{}
+	clearsBeforeExit := fp.clearCalls
+	pollAt(&r, start.Add(64*time.Second))
+	if fp.clearCalls <= clearsBeforeExit {
+		t.Fatalf("expected preview clear on Paint exit")
+	}
+}

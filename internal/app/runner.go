@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -26,6 +27,12 @@ type Presence interface {
 	Close() error
 }
 
+// PreviewProvider manages the opt-in Canvas Preview image lifecycle.
+type PreviewProvider interface {
+	Sync(ctx context.Context, enabled bool, state monitor.ActivityState, canvasKey string, hwnd uintptr, source string) string
+	Clear(ctx context.Context)
+}
+
 type Runner struct {
 	Log                        *slog.Logger
 	Observe                    func() (Sample, error)
@@ -41,6 +48,7 @@ type Runner struct {
 	OnPaintClosed              func() error
 	Controls                   *Controls
 	WhilePaused                func() (bool, error)
+	CanvasPreview              PreviewProvider
 
 	current        Presence
 	clearFailed    bool
@@ -70,6 +78,7 @@ type canvasKey struct {
 
 func (r *Runner) Run(ctx context.Context) {
 	defer r.clear()
+	defer r.clearPreview(ctx)
 	defer r.stopTracking()
 	var wake <-chan struct{}
 	if r.Controls != nil {
@@ -202,8 +211,11 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	status := r.Controls.Snapshot()
 	if status.Paused || status.Hidden {
 		r.clear()
+		r.clearPreview(ctx)
 		r.retryAt = time.Time{}
 		r.backoff = 0
+	} else if !status.PreviewEnabled {
+		r.clearPreview(ctx)
 	}
 	var sample Sample
 	var observeErr error
@@ -216,6 +228,9 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		status = r.Controls.Snapshot()
 		if status.Hidden || status.Paused {
 			r.clear()
+			r.clearPreview(ctx)
+		} else if !status.PreviewEnabled {
+			r.clearPreview(ctx)
 		}
 	}
 	if status.Paused {
@@ -261,6 +276,7 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	if paintEnded {
 		// Clear the old project immediately even if Start is still visible.
 		r.clear()
+		r.clearPreview(ctx)
 	}
 	if paintEnded || (retrying && !sample.Observation.CSPRunning) {
 		if r.historyRetryAt.IsZero() && r.OnPaintClosed != nil {
@@ -271,14 +287,17 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	}
 	if r.state == monitor.StateCSPClosed {
 		r.clear()
+		r.clearPreview(ctx)
 		r.retryAt = time.Time{}
 		r.backoff = 0
 		return dormant
 	}
 	if status.Paused {
+		r.clearPreview(ctx)
 		return dormant
 	}
 	if status.Hidden {
+		r.clearPreview(ctx)
 		r.drawingSince = time.Time{}
 		return active
 	}
@@ -296,6 +315,7 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	// sending an update or opening a connection.
 	if latest := r.Controls.Snapshot(); latest.Hidden || latest.Paused || ctx.Err() != nil {
 		r.clear()
+		r.clearPreview(ctx)
 		r.drawingSince = time.Time{}
 		return active
 	}
@@ -309,6 +329,9 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 		publicTotal = &r.projectTotal
 	}
 	want := r.Presenter.Activity(r.state, sample.Canvas.Result, r.drawingSince, publicTotal)
+	if url := r.syncPreview(ctx, status, sample); url != "" {
+		want.Image = url
+	}
 	if r.current != nil {
 		if !r.Presenter.Due(now, want) {
 			return active
@@ -361,4 +384,22 @@ func (r *Runner) clear() {
 		r.Log.Info("Discord presence stopped")
 	}
 	r.current = nil
+}
+
+func (r *Runner) syncPreview(ctx context.Context, status Status, sample Sample) string {
+	if r.CanvasPreview == nil || r.Preview || r.Publish == nil {
+		return ""
+	}
+	if !status.PreviewEnabled || status.Hidden || status.Paused || !sample.Canvas.HasCanvas() {
+		r.CanvasPreview.Clear(ctx)
+		return ""
+	}
+	key := fmt.Sprintf("%d:%#x:%s", r.canvas.pid, r.canvas.hwnd, r.canvas.name)
+	return r.CanvasPreview.Sync(ctx, true, r.state, key, sample.Canvas.HWND, sample.Canvas.Source)
+}
+
+func (r *Runner) clearPreview(ctx context.Context) {
+	if r.CanvasPreview != nil {
+		r.CanvasPreview.Clear(ctx)
+	}
 }
