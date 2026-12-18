@@ -102,7 +102,11 @@ func getWindowTitle(hwnd uintptr) string {
 	if length == 0 {
 		return ""
 	}
-	buf := make([]uint16, length+1)
+	var stack [256]uint16
+	buf := stack[:]
+	if int(length)+1 > len(buf) {
+		buf = make([]uint16, length+1)
+	}
 	n, _, _ := procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	if n == 0 {
 		return ""
@@ -111,7 +115,7 @@ func getWindowTitle(hwnd uintptr) string {
 }
 
 func getWindowClass(hwnd uintptr) string {
-	buf := make([]uint16, 256)
+	var buf [256]uint16
 	n, _, _ := procGetClassNameW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	if n == 0 {
 		return ""
