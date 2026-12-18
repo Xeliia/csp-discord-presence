@@ -50,3 +50,42 @@ func TestLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveAndReload(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nested", "config.toml")
+
+	custom := Defaults()
+	custom.General.TitleOCR = true
+	custom.General.LogLevel = "debug"
+	custom.Discord.ShowName = true
+	custom.Discord.ShowTime = true
+	custom.Discord.Logo = "csp_logo"
+	custom.Discord.Username = "xeliia"
+	custom.Activity.IdleMinutes = 10
+	custom.Tracking.Private = true
+	custom.Tracking.DefaultPatterns = []string{"イラスト*", "Untitled*"}
+	custom.Tracking.ProjectIDs = map[string]string{"Sketch": "poster-01"}
+
+	if err := Save(path, custom); err != nil {
+		t.Fatalf("Save failed: %v", err)
+	}
+	got, err := Load(path, true)
+	if err != nil {
+		t.Fatalf("Load after Save failed: %v", err)
+	}
+	if !reflect.DeepEqual(got, custom) {
+		t.Fatalf("round-trip mismatch:\n got: %+v\nwant: %+v", got, custom)
+	}
+
+	// Invalid settings must fail without creating or overwriting a file.
+	badPath := filepath.Join(dir, "bad.toml")
+	bad := Defaults()
+	bad.Activity.IdleMinutes = 0
+	if err := Save(badPath, bad); err == nil {
+		t.Fatal("expected Save error for invalid settings")
+	}
+	if _, err := os.Stat(badPath); !os.IsNotExist(err) {
+		t.Fatalf("invalid config should not be written, stat err = %v", err)
+	}
+}
