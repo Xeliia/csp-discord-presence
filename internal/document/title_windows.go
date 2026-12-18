@@ -2,14 +2,15 @@ package document
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/binary"
+	"io"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -22,14 +23,16 @@ import (
 var ocrScript string
 
 // TitleReader is used only when explicitly enabled. It holds the last text
-// and a digest, never a copy of the previous pixels.
+// and a digest, plus reusable GDI pixel scratch buffers across polls.
 type TitleReader struct {
-	last    [32]byte
-	text    string
-	next    time.Time
-	failed  [32]byte
-	retryAt time.Time
-	backoff time.Duration
+	last     [32]byte
+	text     string
+	next     time.Time
+	failed   [32]byte
+	retryAt  time.Time
+	backoff  time.Duration
+	rawBuf   []byte
+	checkBuf []byte
 }
 
 // Keep transient failures retryable without repeatedly spawning the helper
@@ -52,10 +55,11 @@ func (r *TitleReader) Read(w monitor.Window) string {
 	if w.ClassName != mainClass || w.Parent != 0 || !w.Foreground || w.Minimized {
 		return ""
 	}
-	raw, width, height := readCaptionStrip(w)
+	raw, width, height := readCaptionStripInto(r.rawBuf, w)
 	if len(raw) == 0 {
 		return ""
 	}
+	r.rawBuf = raw
 	key := sha256.Sum256(raw)
 	if key == r.last {
 		return r.text
@@ -72,7 +76,10 @@ func (r *TitleReader) Read(w monitor.Window) string {
 		return ""
 	}
 	// Focus or tab may have changed during OCR.
-	current, cw, ch := readCaptionStrip(w)
+	current, cw, ch := readCaptionStripInto(r.checkBuf, w)
+	if len(current) > 0 {
+		r.checkBuf = current
+	}
 	if cw != width || ch != height || sha256.Sum256(current) != key {
 		return ""
 	}
@@ -87,22 +94,149 @@ func (r *TitleReader) Read(w monitor.Window) string {
 	return r.text
 }
 
-func recognize(strip []byte) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
-	defer cancel()
+const ocrWorkerIdleTimeout = 45 * time.Second
+
+type ocrWorkerState struct {
+	mu        sync.Mutex
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	stdout    io.ReadCloser
+	idleTimer *time.Timer
+	gen       uint64
+}
+
+var sharedOCR ocrWorkerState
+
+// CloseOCRWorker shuts down any idle persistent PowerShell OCR helper.
+func CloseOCRWorker() {
+	sharedOCR.mu.Lock()
+	defer sharedOCR.mu.Unlock()
+	sharedOCR.closeLocked()
+}
+
+func (w *ocrWorkerState) closeIfGen(gen uint64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.cmd != nil && w.gen == gen {
+		w.closeLocked()
+	}
+}
+
+func (w *ocrWorkerState) closeLocked() {
+	if w.idleTimer != nil {
+		w.idleTimer.Stop()
+		w.idleTimer = nil
+	}
+	w.gen++
+	if w.cmd == nil {
+		return
+	}
+	cmd := w.cmd
+	stdin := w.stdin
+	stdout := w.stdout
+	w.cmd = nil
+	w.stdin = nil
+	w.stdout = nil
+
+	if stdin != nil {
+		_ = stdin.Close()
+	}
+	killTimer := time.AfterFunc(500*time.Millisecond, func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	})
+	_ = cmd.Wait()
+	killTimer.Stop()
+	if stdout != nil {
+		_ = stdout.Close()
+	}
+}
+
+func (w *ocrWorkerState) ensureLocked() error {
+	if w.cmd != nil {
+		return nil
+	}
 	system, err := windows.GetSystemDirectory()
 	if err != nil {
-		return ""
+		return err
 	}
 	ps := filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe")
-	cmd := exec.CommandContext(ctx, ps, "-NoProfile", "-NonInteractive", "-Command", ocrScript)
+	cmd := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", ocrScript)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	cmd.Stdin = bytes.NewReader(strip)
-	out, err := cmd.Output()
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
+		return err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		return err
+	}
+	w.cmd = cmd
+	w.stdin = stdin
+	w.stdout = stdout
+	w.gen++
+	return nil
+}
+
+func recognize(strip []byte) string {
+	if len(strip) < 8 {
 		return ""
 	}
-	return strings.TrimSpace(string(out))
+	sharedOCR.mu.Lock()
+	defer sharedOCR.mu.Unlock()
+
+	if sharedOCR.idleTimer != nil {
+		sharedOCR.idleTimer.Stop()
+	}
+	if err := sharedOCR.ensureLocked(); err != nil {
+		return ""
+	}
+
+	cmd := sharedOCR.cmd
+	stdin := sharedOCR.stdin
+	stdout := sharedOCR.stdout
+	deadline := time.AfterFunc(4*time.Second, func() {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	})
+
+	var outText string
+	var callErr error
+	if _, callErr = stdin.Write(strip); callErr == nil {
+		var hdr [4]byte
+		if _, callErr = io.ReadFull(stdout, hdr[:]); callErr == nil {
+			n := int(int32(binary.LittleEndian.Uint32(hdr[:])))
+			if n < 0 || n > 64*1024 {
+				callErr = io.ErrUnexpectedEOF
+			} else if n > 0 {
+				buf := make([]byte, n)
+				if _, callErr = io.ReadFull(stdout, buf); callErr == nil {
+					outText = strings.TrimSpace(string(buf))
+				}
+			}
+		}
+	}
+
+	if !deadline.Stop() || callErr != nil {
+		sharedOCR.closeLocked()
+		return ""
+	}
+
+	gen := sharedOCR.gen
+	sharedOCR.idleTimer = time.AfterFunc(ocrWorkerIdleTimeout, func() {
+		sharedOCR.closeIfGen(gen)
+	})
+	return outText
 }
 
 var (
@@ -150,6 +284,10 @@ func bounds(w monitor.Window) (rect windows.Rect, ok bool) {
 // Read only the verified title band directly from the window DC. Never
 // allocate a full-window bitmap, use the desktop DC or save pixels to disk.
 func readCaptionStrip(w monitor.Window) ([]byte, int, int) {
+	return readCaptionStripInto(nil, w)
+}
+
+func readCaptionStripInto(buf []byte, w monitor.Window) ([]byte, int, int) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	rect, ok := bounds(w)
@@ -163,10 +301,14 @@ func readCaptionStrip(w monitor.Window) ([]byte, int, int) {
 	if current, ok := bounds(w); !ok || current != rect {
 		return nil, 0, 0
 	}
-	return readWindowStrip(w, rect, x, y, width, height)
+	return readWindowStripInto(buf, w, rect, x, y, width, height)
 }
 
 func readWindowStrip(w monitor.Window, rect windows.Rect, x, y, width, height int) ([]byte, int, int) {
+	return readWindowStripInto(nil, w, rect, x, y, width, height)
+}
+
+func readWindowStripInto(buf []byte, w monitor.Window, rect windows.Rect, x, y, width, height int) ([]byte, int, int) {
 	src, _, _ := getDC.Call(w.HWND)
 	if src == 0 {
 		return nil, 0, 0
@@ -198,12 +340,17 @@ func readWindowStrip(w monitor.Window, rect windows.Rect, x, y, width, height in
 
 	// Top-down 32-bit BI_RGB bitmap.
 	info := [10]uint32{40, uint32(width), uint32(-height), 32<<16 | 1}
-	raw := make([]byte, width*height*4)
-	lines, _, _ := getDIBits.Call(dst, bmp, 0, bh, uintptr(unsafe.Pointer(&raw[0])), uintptr(unsafe.Pointer(&info)), 0)
+	need := width * height * 4
+	if cap(buf) < need {
+		buf = make([]byte, need)
+	} else {
+		buf = buf[:need]
+	}
+	lines, _, _ := getDIBits.Call(dst, bmp, 0, bh, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&info)), 0)
 	if lines != bh {
 		return nil, 0, 0
 	}
-	return raw, width, height
+	return buf, width, height
 }
 
 // Windows OCR can discard an entire filename ending in ")*". Look for the

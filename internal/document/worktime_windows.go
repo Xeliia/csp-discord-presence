@@ -39,10 +39,12 @@ type WorkReader struct {
 	region  WorkRegion
 	enabled bool
 
-	// Only the polling goroutine uses the recognition cache.
-	last  [32]byte
-	value WorkTime
-	next  time.Time
+	// Only the polling goroutine uses the recognition cache and scratch buffers.
+	last     [32]byte
+	value    WorkTime
+	next     time.Time
+	rawBuf   []byte
+	checkBuf []byte
 }
 
 func OpenWorkReader(path string) *WorkReader {
@@ -180,6 +182,10 @@ func (a WorkRegion) label(raw []byte) [32]byte {
 }
 
 func (a WorkRegion) read(w monitor.Window, setup bool) []byte {
+	return a.readInto(nil, w, setup)
+}
+
+func (a WorkRegion) readInto(buf []byte, w monitor.Window, setup bool) []byte {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	rect, ok := bounds(w)
@@ -227,7 +233,7 @@ func (a WorkRegion) read(w monitor.Window, setup bool) []byte {
 	if current, ok := bounds(w); !ok || current != rect {
 		return nil
 	}
-	raw, _, _ := readWindowStrip(w, rect, x, y, rowWidth, rowHeight)
+	raw, _, _ := readWindowStripInto(buf, w, rect, x, y, rowWidth, rowHeight)
 	if len(raw) == 0 || !setup && a.label(raw) != a.Label {
 		return nil
 	}
@@ -313,10 +319,11 @@ func (r *WorkReader) Read(w monitor.Window, title *TitleReader) WorkTime {
 	if !enabled || !a.valid() || title == nil || !workWindow(w) {
 		return unknown
 	}
-	raw := a.read(w, false)
+	raw := a.readInto(r.rawBuf, w, false)
 	if len(raw) == 0 {
 		return unknown
 	}
+	r.rawBuf = raw
 	key := sha256.Sum256(raw)
 	if key == r.last {
 		return r.value
@@ -326,10 +333,20 @@ func (r *WorkReader) Read(w monitor.Window, title *TitleReader) WorkTime {
 	}
 	r.next = time.Now().Add(10 * time.Second)
 	v := a.recognize(raw)
-	if !v.Known || sha256.Sum256(a.read(w, false)) != key {
+	if !v.Known {
 		return unknown
 	}
-	current, _, _ := readCaptionStrip(w)
+	verify := a.readInto(r.checkBuf, w, false)
+	if len(verify) > 0 {
+		r.checkBuf = verify
+	}
+	if sha256.Sum256(verify) != key {
+		return unknown
+	}
+	current, _, _ := readCaptionStripInto(r.checkBuf, w)
+	if len(current) > 0 {
+		r.checkBuf = current
+	}
 	if len(current) == 0 || sha256.Sum256(current) != title.last {
 		return unknown
 	}

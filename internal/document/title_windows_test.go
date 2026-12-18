@@ -69,6 +69,7 @@ func TestOCRBackoff(t *testing.T) {
 // Run explicitly with -bench BenchmarkSyntheticOCR -benchtime=1x.
 // The fixtures are rendered in memory. This never reads a real window.
 func BenchmarkSyntheticOCR(b *testing.B) {
+	defer CloseOCRWorker()
 	for _, tc := range []struct {
 		height, fontSize int
 		ink, paper       string

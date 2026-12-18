@@ -117,6 +117,7 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		logger.Info("local Paint title bar OCR enabled")
 		title = new(document.TitleReader)
 		detector.ReadTitle = title.Read
+		defer document.CloseOCRWorker()
 	}
 	sampler := app.Sampler{
 		Windows:   func() (monitor.Snapshot, error) { return monitor.PaintWindows(opts.Process.Names) },
@@ -151,6 +152,10 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		DormantInterval: time.Duration(opts.Activity.DormantSeconds) * time.Second,
 		CountBackground: opts.Tracking.Background,
 		CountIdle:       opts.Tracking.Idle,
+		OnPaintClosed: func() error {
+			document.CloseOCRWorker()
+			return nil
+		},
 		Presenter: discord.Presenter{
 			Project:              strings.TrimSpace(opts.project),
 			ShowName:             opts.Discord.ShowName,
@@ -187,7 +192,10 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 					return fmt.Errorf("private history unavailable: %w", err)
 				}
 			}
-			runner.OnPaintClosed = store.Close
+			runner.OnPaintClosed = func() error {
+				document.CloseOCRWorker()
+				return store.Close()
+			}
 			runner.Tracker = &tracker.Tracker{History: store, Identity: opts.identity, TrackUnsaved: opts.Tracking.Unsaved,
 				CheckpointInterval: time.Duration(opts.Tracking.CheckpointSeconds) * time.Second}
 		}
