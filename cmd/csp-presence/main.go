@@ -155,19 +155,18 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 			Workspace:            opts.Discord.Workspace,
 		},
 	}
+	var previewMgr *preview.Manager
 	if opts.Discord.Enabled && !opts.preview {
 		target := discord.Target{AppID: opts.appID, Username: opts.Discord.Username}
 		runner.Publish = func(a discord.Activity) (app.Presence, error) {
 			return target.Publish(a)
 		}
 		if previewStore != nil {
-			runner.CanvasPreview = &preview.Manager{
+			previewMgr = &preview.Manager{
 				Store: previewStore,
-				Capture: func(hwnd uintptr, source string) ([]byte, error) {
-					return preview.CaptureCanvas(hwnd, source, regionStore)
-				},
-				Log: logger,
+				Log:   logger,
 			}
+			runner.CanvasPreview = previewMgr
 		}
 	}
 	if opts.Tracking.Enabled && !opts.preview {
@@ -194,7 +193,12 @@ func runSingleton(logger *slog.Logger, opts options, mutexName string) error {
 		controls := app.NewControls(opts.Discord.Enabled, opts.Tracking.Enabled)
 		controls.SetPreviewConfigured(previewStore.Configured())
 		// A missing path also prevents openHistory from making a tracker.
-		icon, err := tray.Start(controls, path, cancel, setup, tray.PreviewSetup{Store: previewStore, Region: regionStore})
+		icon, err := tray.Start(controls, path, cancel, setup, tray.PreviewSetup{
+			Store:        previewStore,
+			Region:       regionStore,
+			Manager:      previewMgr,
+			ProcessNames: opts.Process.Names,
+		})
 		if err != nil {
 			return fmt.Errorf("could not create the tray icon: %w. Try -tray=false for console mode", err)
 		} else {
