@@ -13,10 +13,12 @@ const UpdateInterval = 15 * time.Second
 
 // Activity contains only fields intended for Discord, never raw window titles.
 type Activity struct {
-	Details string
-	State   string
-	Start   int64  // Unix seconds. Zero omits timestamps entirely.
-	Image   string // Static Developer Portal asset key.
+	Details    string
+	State      string
+	Start      int64  // Unix seconds. Zero omits timestamps entirely.
+	Image      string // Static Developer Portal asset key or HTTPS preview URL.
+	SmallImage string // Optional small corner badge asset key.
+	SmallText  string // Optional hover tooltip for SmallImage.
 }
 
 type Presenter struct {

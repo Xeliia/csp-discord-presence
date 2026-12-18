@@ -242,8 +242,8 @@ func TestRunnerCanvasPreviewLifecycle(t *testing.T) {
 
 	start := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	pollAt(&r, start)
-	if len(p.updates) != 1 || p.updates[0].Image != previewURL || !c.Snapshot().PreviewEnabled {
-		t.Fatalf("expected active preview URL in Discord Image, got updates=%+v status=%+v", p.updates, c.Snapshot())
+	if len(p.updates) != 1 || p.updates[0].Image != previewURL || p.updates[0].SmallImage != "csp_logo" || p.updates[0].SmallText != "Clip Studio Paint" || !c.Snapshot().PreviewEnabled {
+		t.Fatalf("expected active preview URL + CSP logo badge in Discord Image, got updates=%+v status=%+v", p.updates, c.Snapshot())
 	}
 
 	// Switching to background or brief OCR uncertainty keeps the manual preview active.
@@ -259,13 +259,13 @@ func TestRunnerCanvasPreviewLifecycle(t *testing.T) {
 		t.Fatalf("expected preview URL preserved during unconfirmed poll, clears=%d updates=%+v", fp.clearCalls, p.updates)
 	}
 
-	// Removing manual preview reverts Image to Logo.
+	// Removing manual preview reverts Image to Logo and clears SmallImage badge.
 	fp.url = ""
 	obs.Observation = monitor.Observation{CSPRunning: true, CSPForeground: true, HasActiveDocument: true}
 	obs.Canvas = document.Selection{Result: document.Result{Name: "Poster", Source: "caption"}, PID: 7, HWND: 99}
 	pollAt(&r, start.Add(48*time.Second))
-	if len(p.updates) != 4 || p.updates[3].Image != "csp_logo" || c.Snapshot().PreviewEnabled {
-		t.Fatalf("expected logo revert after manual remove, updates=%+v status=%+v", p.updates, c.Snapshot())
+	if len(p.updates) != 4 || p.updates[3].Image != "csp_logo" || p.updates[3].SmallImage != "" || p.updates[3].SmallText != "" || c.Snapshot().PreviewEnabled {
+		t.Fatalf("expected logo revert without small badge after manual remove, updates=%+v status=%+v", p.updates, c.Snapshot())
 	}
 
 	// Re-upload then Paint exits -> clears preview.

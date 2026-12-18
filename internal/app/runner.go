@@ -327,6 +327,10 @@ func (r *Runner) poll(ctx context.Context, clock func() time.Time) time.Duration
 	if r.CanvasPreview != nil && r.state != monitor.StateCSPClosed && r.state != monitor.StateMainMenu && r.state != monitor.StateCSPWorkspace {
 		if url := r.CanvasPreview.ActiveURL(); url != "" {
 			want.Image = url
+			if r.Presenter.Logo != "" {
+				want.SmallImage = r.Presenter.Logo
+				want.SmallText = "Clip Studio Paint"
+			}
 		}
 	}
 	if r.current != nil {

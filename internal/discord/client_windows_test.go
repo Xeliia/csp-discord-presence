@@ -123,3 +123,73 @@ func TestPollDetectsClosedPipe(t *testing.T) {
 		t.Fatal("missed disconnect")
 	}
 }
+
+func TestPublishSmallImageAssets(t *testing.T) {
+	server, pipe := testPipe(t)
+	limit := time.AfterFunc(3*time.Second, func() { server.Close() })
+	defer limit.Stop()
+
+	done := make(chan error, 1)
+	go func() {
+		a := Activity{
+			Details:    "Drawing: Study",
+			Image:      "https://example.supabase.co/storage/v1/object/public/csp-previews/abc.png",
+			SmallImage: "csp_logo",
+			SmallText:  "Clip Studio Paint",
+		}
+		c, err := Publish(pipe, "123", a)
+		if err == nil {
+			err = c.Close()
+		}
+		done <- err
+	}()
+
+	op, _, err := readIPCFrame(server)
+	if err != nil || op != ipcOpcodeHandshake {
+		t.Fatalf("expected handshake, got op=%d err=%v", op, err)
+	}
+	if _, err := server.Write(encodeIPCFrame(ipcOpcodeFrame, []byte(`{"cmd":"DISPATCH","evt":"READY"}`))); err != nil {
+		t.Fatal(err)
+	}
+
+	op, raw, err := readIPCFrame(server)
+	if err != nil || op != ipcOpcodeFrame {
+		t.Fatalf("expected SET_ACTIVITY frame, got op=%d err=%v", op, err)
+	}
+	var req struct {
+		Nonce string
+		Args  struct {
+			Activity struct {
+				Details string
+				Assets  map[string]string
+			}
+		}
+	}
+	if err := json.Unmarshal(raw, &req); err != nil {
+		t.Fatal(err)
+	}
+	wantAssets := map[string]string{
+		"large_image": "https://example.supabase.co/storage/v1/object/public/csp-previews/abc.png",
+		"small_image": "csp_logo",
+		"small_text":  "Clip Studio Paint",
+	}
+	for k, v := range wantAssets {
+		if req.Args.Activity.Assets[k] != v {
+			t.Fatalf("asset %q = %q, want %q", k, req.Args.Activity.Assets[k], v)
+		}
+	}
+	if _, err := server.Write(encodeIPCFrame(ipcOpcodeFrame, []byte(fmt.Sprintf(`{"cmd":"SET_ACTIVITY","nonce":%q}`, req.Nonce)))); err != nil {
+		t.Fatal(err)
+	}
+	op, raw, err = readIPCFrame(server)
+	if err != nil || op != ipcOpcodeFrame {
+		t.Fatalf("expected clear frame, got op=%d err=%v", op, err)
+	}
+	var clr struct{ Nonce string }
+	_ = json.Unmarshal(raw, &clr)
+	_, _ = server.Write(encodeIPCFrame(ipcOpcodeFrame, []byte(fmt.Sprintf(`{"cmd":"SET_ACTIVITY","nonce":%q}`, clr.Nonce))))
+
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
