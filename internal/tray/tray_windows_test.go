@@ -65,6 +65,24 @@ func TestWindowsMenu(t *testing.T) {
 	if flags, _, _ := getState.Call(menuUnconfiguredPreview, openSettings, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
 		t.Fatal("missing openSettings menu item")
 	}
+	getItemCount := user32.NewProc("GetMenuItemCount")
+	getItemID := user32.NewProc("GetMenuItemID")
+	count, _, _ := getItemCount.Call(menuUnconfiguredPreview)
+	settingsPos := -1
+	for pos := 0; pos < int(count); pos++ {
+		id, _, _ := getItemID.Call(menuUnconfiguredPreview, uintptr(pos))
+		if id == openSettings {
+			settingsPos = pos
+			break
+		}
+	}
+	if settingsPos <= 0 {
+		t.Fatalf("unexpected openSettings position: %d", settingsPos)
+	}
+	const mfByPosition = 0x400
+	if sepFlags, _, _ := getState.Call(menuUnconfiguredPreview, uintptr(settingsPos-1), mfByPosition); sepFlags&mfSeparator == 0 {
+		t.Fatalf("expected separator immediately before Settings…, got flags=%#x", sepFlags)
+	}
 	if flags, _, _ := getState.Call(menuUnconfiguredPreview, setupPreview, 0); int32(flags) == -1 || flags&mfGrayed != 0 {
 		t.Fatal("missing setupPreview menu item")
 	}

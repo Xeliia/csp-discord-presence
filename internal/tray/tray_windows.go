@@ -306,7 +306,7 @@ func (i *Icon) buildMenu() uintptr {
 		entries = slices.Insert(entries, len(entries)-2, options...)
 	}
 	if i.preview.OpenSettings != nil {
-		entries = slices.Insert(entries, len(entries)-2, item{label: "Settings…", command: openSettings})
+		entries = slices.Insert(entries, len(entries)-2, item{}, item{label: "Settings…", command: openSettings})
 	}
 	for _, entry := range entries {
 		var flags uintptr
