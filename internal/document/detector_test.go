@@ -111,11 +111,17 @@ func TestRecognizedNameCorroboration(t *testing.T) {
 	const full = "new-year-2027(20-12-26) (2160 x 3840px 600dpi 27.0%) - CLIP STUDIO PAINT PRO"
 	const droppedHeight = "new-year-2027(20-12-26) (2160 x 600dpi 27.0%) - CLIP STUDIO PAINT PRO"
 	const droppedDims = "new-year-2027(20-12-26) 600dpi 27.0%) - CLIP STUDIO PAINT PRO"
+	const livePartial = "new-year-2027(20-12-26) (2160x 600dpi 33.3%) - CLIP STUDIO PAINT PRO"
+	const liveCorrob = "new-year-2027(20-12-26) 600dpi 333%) - CLIP STUDIO PAINT PRO"
+	const droppedPx = "new-year-2027(20-12-26) (2160 x 3840 600dpi 33.3%) - CLIP STUDIO PAINT PRO"
 
 	for _, lines := range []string{
 		full + "\n" + droppedHeight,
 		full + "\n" + droppedDims,
 		droppedHeight + "\n" + full,
+		livePartial + "\n" + livePartial + "\n" + liveCorrob,
+		droppedHeight + "\n" + droppedDims,
+		droppedPx + "\n" + droppedPx,
 	} {
 		got := parseRecognized(lines)
 		if got.Name != "new-year-2027(20-12-26)" || got.Source != "ocr" {
@@ -125,9 +131,13 @@ func TestRecognizedNameCorroboration(t *testing.T) {
 			t.Fatalf("corroborated line must not supply unverified dimensions: %dx%d", w, h)
 		}
 	}
-	// Corroborating lines alone (zero full px matches) must still be rejected.
-	if got := parseRecognized(droppedHeight + "\n" + droppedDims); got != (Result{}) {
-		t.Fatalf("expected rejection without any full px match, got %+v", got)
+	// Corroborating lines alone (zero anchored lines) must still be rejected.
+	if got := parseRecognized(droppedDims + "\n" + droppedDims); got != (Result{}) {
+		t.Fatalf("expected rejection without any anchored match, got %+v", got)
+	}
+	// Nameless lines without px must not capture an unclosed dimension prefix as a filename.
+	if got := parseRecognized(strings.Repeat("(3500 x 4500 600dpi 19.7%) - CLIP STUDIO PAINT PRO\n", 3)); got != (Result{}) {
+		t.Fatalf("expected rejection for nameless line without px, got %+v", got)
 	}
 	// Conflicting name on a corroborating line must suppress name confirmation.
 	conflict := full + "\n" + strings.Replace(droppedHeight, "new-year-2027", "other-canvas", 1)
