@@ -31,6 +31,20 @@ type Resolver struct {
 	last         Selection
 	pending      Selection
 	confirmedAt  time.Time
+	seenAt       time.Time
+}
+
+func sameMainForeground(windows []monitor.Window, last Selection) bool {
+	if last.Source != "ocr" || last.Name == "" {
+		return false
+	}
+	for _, w := range windows {
+		if w.Foreground && w.Parent == 0 && !w.Minimized {
+			return w.PID == last.PID && w.HWND == last.HWND &&
+				w.ClassName == mainClass && w.Title == "CLIP STUDIO PAINT"
+		}
+	}
+	return false
 }
 
 func (r *Resolver) Resolve(s monitor.Snapshot) Selection {
@@ -41,6 +55,7 @@ func (r *Resolver) Resolve(s monitor.Snapshot) Selection {
 func (r *Resolver) Pending() bool { return r.pending.HasCanvas() }
 
 func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
+	defer func() { r.seenAt = now }()
 	pending := r.pending
 	r.pending = Selection{}
 	// Only a foreground reading can renew a docked title. Use wall time too
@@ -53,13 +68,14 @@ func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
 	if age < 0 || age >= pendingLife || now.Sub(r.confirmedAt) >= pendingLife {
 		pending = Selection{}
 	}
-	lastLife := backgroundDockedLifetime
-	if s.Focus == monitor.FocusPaint {
-		lastLife = pendingLife
-	}
-	if age < 0 || age >= lastLife || now.Sub(r.confirmedAt) >= lastLife {
-		if r.last.Source == "ocr" {
+	if r.last.Source == "ocr" {
+		if age < 0 || age >= backgroundDockedLifetime || now.Sub(r.confirmedAt) >= backgroundDockedLifetime {
 			r.last = Selection{}
+		} else if s.Focus == monitor.FocusPaint && !r.seenAt.IsZero() {
+			gap := now.Round(0).Sub(r.seenAt.Round(0))
+			if gap < 0 || gap >= pendingLife || now.Sub(r.seenAt) >= pendingLife {
+				r.last = Selection{}
+			}
 		}
 	}
 	switch {
@@ -67,6 +83,19 @@ func (r *Resolver) resolveAt(s monitor.Snapshot, now time.Time) Selection {
 		r.last = Selection{}
 	case s.Focus == monitor.FocusPaint:
 		next := r.focused(s.Windows)
+		sameMain := sameMainForeground(s.Windows, r.last)
+		if sameMain && next == (Selection{}) {
+			r.confirmedAt = now
+			return r.last
+		}
+		if sameMain && next.Source == "ocr" && next.CanvasOnly &&
+			(next.dockedSize == [2]int{} || r.last.dockedSize == [2]int{} || next.dockedSize == r.last.dockedSize) {
+			if next.dockedSize != [2]int{} {
+				r.last.dockedSize = next.dockedSize
+			}
+			r.confirmedAt = now
+			return r.last
+		}
 		// Zoom and recognition quality can change size evidence independently
 		// of project identity. Do not restart a confirmed drawing on those changes.
 		if next.Source == "ocr" && next.Name != "" && r.last.Name == next.Name &&

@@ -81,13 +81,20 @@ func TestSamplerStateTransitions(t *testing.T) {
 	check(monitor.StateUnknown)
 	idleErr = nil
 	ocr = ""
-	check(monitor.StateUnknown)
+	check(monitor.StateDrawing)
 	snapshot.Focus = monitor.FocusOther
 	snapshot.Windows[0].Foreground = false
-	check(monitor.StateUnknown)
+	check(monitor.StateBackground)
+	snapshot.Focus = monitor.FocusPaint
+	snapshot.Windows[0].Foreground = true
+	ocr = empty + "\n" + empty + "\n" + empty
+	check(monitor.StateCSPWorkspace)
+	snapshot.Focus = monitor.FocusOther
+	snapshot.Windows[0].Foreground = false
+	check(monitor.StateCSPWorkspace)
 	snapshot = monitor.Snapshot{}
 	check(monitor.StateCSPClosed)
-	if workCalls != 3 {
+	if workCalls != 4 {
 		t.Fatal("work time read outside a confirmed foreground canvas", workCalls)
 	}
 }
