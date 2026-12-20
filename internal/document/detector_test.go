@@ -19,6 +19,8 @@ func TestCaption(t *testing.T) {
 	for _, tc := range []struct{ title, name string }{
 		{unsaved, "Illustration"},
 		{saved, "Probe"},
+		{strings.Replace(saved, "*", "∗", 1), "Probe"},
+		{strings.Replace(saved, "*", "＊", 1), "Probe"},
 		{strings.Replace(saved, "Probe", `D:\private\試作 (A) - final`, 1), "試作 (A) - final"},
 		{strings.Replace(saved, "Probe", "//host/share/Study", 1), "Study"},
 		{"CLIP STUDIO PAINT", ""},
@@ -85,6 +87,13 @@ func TestDockedCanvas(t *testing.T) {
 	if got := d.Detect(wins); got != (Result{Name: "Probe", Source: "ocr"}) {
 		t.Fatal(got)
 	}
+	for _, star := range []string{"∗", "＊"} {
+		read = strings.ReplaceAll(ocr1+"\r\n"+ocr2, "*", star)
+		if got := d.Detect(wins); got != (Result{Name: "Probe", Source: "ocr"}) {
+			t.Fatalf("unicode star %q: got %+v", star, got)
+		}
+	}
+	read = ocr1 + "\r\n" + ocr2
 	read = strings.ReplaceAll(read, "Probe*", "Illustration")
 	if got := d.Detect(wins); got.Name != "Illustration" {
 		t.Fatal(got)

@@ -89,6 +89,7 @@ func (r *TitleReader) Read(w monitor.Window) string {
 	}
 	r.last = key
 	r.text = text
+	r.next = time.Time{}
 	r.backoff = 0
 	r.retryAt = time.Time{}
 	return r.text
@@ -358,64 +359,118 @@ func readWindowStripInto(buf []byte, w monitor.Window, rect windows.Rect, x, y, 
 // short, raised glyph with a central stem, crossbar and two lower branches.
 // Ambiguous shapes must leave the original strip alone.
 func editStar(lo, hi, top, bottom int, ink func(int, int) bool) (int, int) {
+	x0, x1, _, _ := editStarBox(lo, hi, top, bottom, ink)
+	return x0, x1
+}
+
+func editStarBox(lo, hi, top, bottom int, ink func(int, int) bool) (int, int, int, int) {
+	spanW := hi - lo
 	height := bottom - top
-	start, end := 0, 0
-	for x := lo; x < hi; {
-		left := x
-		y0, y1 := bottom, top
-		for x < hi {
-			blank := true
-			for y := top; y < bottom; y++ {
-				if ink(x, y) {
-					y0, y1 = min(y0, y), max(y1, y+1)
-					blank = false
+	if spanW <= 0 || height <= 0 {
+		return 0, 0, 0, 0
+	}
+	visited := make([]int, spanW*height)
+	var queue [][2]int
+	compID := 0
+	var startX, endX, startY, endY int
+
+	for x := lo; x < hi; x++ {
+		for y := top; y < bottom; y++ {
+			idx := (y-top)*spanW + (x - lo)
+			if visited[idx] != 0 || !ink(x, y) {
+				continue
+			}
+			compID++
+			visited[idx] = compID
+			queue = append(queue[:0], [2]int{x, y})
+			left, right := x, x+1
+			cy0, cy1 := y, y+1
+
+			for head := 0; head < len(queue); head++ {
+				pt := queue[head]
+				px, py := pt[0], pt[1]
+				left = min(left, px)
+				right = max(right, px+1)
+				cy0 = min(cy0, py)
+				cy1 = max(cy1, py+1)
+				for dy := -1; dy <= 1; dy++ {
+					ny := py + dy
+					if ny < top || ny >= bottom {
+						continue
+					}
+					for dx := -1; dx <= 1; dx++ {
+						if dx == 0 && dy == 0 {
+							continue
+						}
+						nx := px + dx
+						if nx < lo || nx >= hi {
+							continue
+						}
+						nidx := (ny-top)*spanW + (nx - lo)
+						if visited[nidx] != 0 || !ink(nx, ny) {
+							continue
+						}
+						visited[nidx] = compID
+						queue = append(queue, [2]int{nx, ny})
+					}
 				}
 			}
-			x++
-			if blank {
-				break
+
+			w, h := right-left, cy1-cy0
+			if left == lo || w < 3 || h < 3 || w > height*2/3 || h > height*2/3 || cy1 > top+height*2/3 || hi-right < height*10 {
+				continue
 			}
-		}
-		right := x - 1
-		w, h := right-left, y1-y0
-		if left == lo || w < 3 || h < 3 || w > height*2/3 || h > height/2 || y1 > top+height/2 || hi-right < height*10 {
-			continue
-		}
-		// Require a word gap on the right, not just a gap between letters.
-		gap := true
-		for col := right; col < right+max(2, height/4); col++ {
-			for row := top; row < bottom; row++ {
-				if ink(col, row) {
-					gap = false
+			// Require a word gap on the right, not just a gap between letters.
+			gap := true
+			gapEnd := min(hi, right+max(2, height/4))
+			for col := right; col < gapEnd && gap; col++ {
+				for row := top; row < bottom; row++ {
+					if ink(col, row) {
+						gap = false
+						break
+					}
 				}
 			}
-		}
-		mid := left + w/2
-		// An antialiased crossbar can be an even number of pixels wide.
-		// Follow the raised stem on either center column down to the fork.
-		if w%2 == 0 && !ink(mid, y0) {
-			mid--
-		}
-		if !gap || !ink(mid, y0) || ink(left, y0) || ink(right-1, y0) {
-			continue
-		}
-		bar, fork := false, false
-		for y := y0 + 1; y < y1; y++ {
-			if ink(left, y) && ink(right-1, y) && ink(mid, y) {
-				bar = true
+			if !gap {
+				continue
 			}
-			if bar && !ink(mid, y) && ink(mid-1, y) && ink(mid+1, y) {
-				fork = true
+			cInk := func(px, py int) bool {
+				return px >= left && px < right && py >= cy0 && py < cy1 && visited[(py-top)*spanW+(px-lo)] == compID
 			}
-		}
-		if fork {
-			if end != 0 {
-				return 0, 0
+			mid := left + w/2
+			// An antialiased crossbar can be an even number of pixels wide.
+			// Follow the raised stem on either center column down to the fork.
+			if w%2 == 0 && !cInk(mid, cy0) {
+				mid--
 			}
-			start, end = left, right
+			if !cInk(mid, cy0) || cInk(left, cy0) || cInk(right-1, cy0) {
+				continue
+			}
+			bar, fork := false, false
+			barY := 0
+			for py := cy0 + 1; py < cy1; py++ {
+				if cInk(left, py) && cInk(right-1, py) && cInk(mid, py) {
+					if !bar {
+						barY = py
+					}
+					bar = true
+				}
+				if bar && !cInk(mid, py) && cInk(mid-1, py) && cInk(mid+1, py) {
+					fork = true
+				}
+				if py == cy1-1 && bar && cy1-barY >= 2 && cInk(mid-1, py) && cInk(mid+1, py) && (!cInk(left, py) || !cInk(right-1, py)) {
+					fork = true
+				}
+			}
+			if fork {
+				if endX != 0 {
+					return 0, 0, 0, 0
+				}
+				startX, endX, startY, endY = left, right, cy0, cy1
+			}
 		}
 	}
-	return start, end
+	return startX, endX, startY, endY
 }
 
 // Boost contrast on dark and light themes, with padding for edge glyphs.
@@ -437,12 +492,12 @@ func enlarge(raw []byte, width, height int) []byte {
 	if lo >= hi || lo == 0 || hi == width {
 		return nil
 	}
-	left, right := editStar(lo, hi, top, bottom, func(x, y int) bool {
+	left, right, starTop, starBottom := editStarBox(lo, hi, top, bottom, func(x, y int) bool {
 		d := gray((y*width+x)*4) - bg
 		return d > 50 || d < -50
 	})
 	if right != 0 {
-		for y := top; y < bottom; y++ {
+		for y := starTop; y < starBottom; y++ {
 			for x := left; x < right; x++ {
 				i := (y*width + x) * 4
 				raw[i], raw[i+1], raw[i+2] = byte(bg), byte(bg), byte(bg)

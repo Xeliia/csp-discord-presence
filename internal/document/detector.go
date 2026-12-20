@@ -77,12 +77,16 @@ func (d WindowDetector) Detect(windows []monitor.Window) Result {
 // files. Neither a trailing star nor a name like Illustration proves save state.
 var caption = regexp.MustCompile(`(?i)^(.+?)\s+\(\s*([0-9]{1,6})\s*[x×]\s*([0-9]{1,6})\s*px\s+[0-9]+(?:[.,][0-9]+)?\s*dpi\s+[0-9]+(?:[.,][0-9]+)?\s*%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
 
+func trimEditStar(s string) string {
+	return strings.TrimSpace(strings.TrimRight(strings.TrimSpace(s), "*∗＊"))
+}
+
 func parseCaption(title string) Result {
 	match := caption.FindStringSubmatch(strings.TrimSpace(title))
 	if match == nil {
 		return Result{}
 	}
-	name := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(match[1]), "*"))
+	name := trimEditStar(match[1])
 	name = path.Base(strings.ReplaceAll(name, `\`, "/"))
 	w, _ := strconv.Atoi(match[2])
 	h, _ := strconv.Atoi(match[3])
@@ -165,7 +169,7 @@ func parseRecognized(lines string) Result {
 		if m == nil {
 			continue
 		}
-		candidate := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[1]), "*"))
+		candidate := trimEditStar(m[1])
 		if !ValidLabel(candidate) || (matches > 0 && candidate != name) {
 			conflict = true
 			continue
