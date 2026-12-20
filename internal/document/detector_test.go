@@ -107,6 +107,35 @@ func TestDockedCanvas(t *testing.T) {
 	}
 }
 
+func TestRecognizedNameCorroboration(t *testing.T) {
+	const full = "new-year-2027(20-12-26) (2160 x 3840px 600dpi 27.0%) - CLIP STUDIO PAINT PRO"
+	const droppedHeight = "new-year-2027(20-12-26) (2160 x 600dpi 27.0%) - CLIP STUDIO PAINT PRO"
+	const droppedDims = "new-year-2027(20-12-26) 600dpi 27.0%) - CLIP STUDIO PAINT PRO"
+
+	for _, lines := range []string{
+		full + "\n" + droppedHeight,
+		full + "\n" + droppedDims,
+		droppedHeight + "\n" + full,
+	} {
+		got := parseRecognized(lines)
+		if got.Name != "new-year-2027(20-12-26)" || got.Source != "ocr" {
+			t.Fatalf("expected corroborated name for %q, got %+v", lines, got)
+		}
+		if w, h := got.Dimensions(true); w != 0 || h != 0 {
+			t.Fatalf("corroborated line must not supply unverified dimensions: %dx%d", w, h)
+		}
+	}
+	// Corroborating lines alone (zero full px matches) must still be rejected.
+	if got := parseRecognized(droppedHeight + "\n" + droppedDims); got != (Result{}) {
+		t.Fatalf("expected rejection without any full px match, got %+v", got)
+	}
+	// Conflicting name on a corroborating line must suppress name confirmation.
+	conflict := full + "\n" + strings.Replace(droppedHeight, "new-year-2027", "other-canvas", 1)
+	if got := parseRecognized(conflict); got.Name != "" {
+		t.Fatalf("expected conflict to suppress name, got %+v", got)
+	}
+}
+
 func TestDockedTitleWithoutReliableName(t *testing.T) {
 	const meta = "(3500 x 4500px 600dpi 19.7%) - CLIP STUDIO PAINT PRO"
 	const misread = "13500 x 4SOOpx 6D0dpi 19.7%) - CLIP STUDIO PAINT PRO"

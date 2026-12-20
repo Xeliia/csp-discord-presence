@@ -359,20 +359,19 @@ func readWindowStripInto(buf []byte, w monitor.Window, rect windows.Rect, x, y, 
 // short, raised glyph with a central stem, crossbar and two lower branches.
 // Ambiguous shapes must leave the original strip alone.
 func editStar(lo, hi, top, bottom int, ink func(int, int) bool) (int, int) {
-	x0, x1, _, _ := editStarBox(lo, hi, top, bottom, ink)
+	x0, x1, _, _, _, _ := editStarMask(lo, hi, top, bottom, ink)
 	return x0, x1
 }
 
-func editStarBox(lo, hi, top, bottom int, ink func(int, int) bool) (int, int, int, int) {
+func editStarMask(lo, hi, top, bottom int, ink func(int, int) bool) (startX, endX, startY, endY int, visited []int, starID int) {
 	spanW := hi - lo
 	height := bottom - top
 	if spanW <= 0 || height <= 0 {
-		return 0, 0, 0, 0
+		return 0, 0, 0, 0, nil, 0
 	}
-	visited := make([]int, spanW*height)
+	visited = make([]int, spanW*height)
 	var queue [][2]int
 	compID := 0
-	var startX, endX, startY, endY int
 
 	for x := lo; x < hi; x++ {
 		for y := top; y < bottom; y++ {
@@ -455,8 +454,23 @@ func editStarBox(lo, hi, top, bottom int, ink func(int, int) bool) (int, int, in
 					}
 					bar = true
 				}
-				if bar && !cInk(mid, py) && cInk(mid-1, py) && cInk(mid+1, py) {
-					fork = true
+				if bar && !cInk(mid, py) {
+					hasLeft, hasRight := false, false
+					for px := left; px < mid; px++ {
+						if cInk(px, py) {
+							hasLeft = true
+							break
+						}
+					}
+					for px := mid + 1; px < right; px++ {
+						if cInk(px, py) {
+							hasRight = true
+							break
+						}
+					}
+					if hasLeft && hasRight {
+						fork = true
+					}
 				}
 				if py == cy1-1 && bar && cy1-barY >= 2 && cInk(mid-1, py) && cInk(mid+1, py) && (!cInk(left, py) || !cInk(right-1, py)) {
 					fork = true
@@ -464,13 +478,13 @@ func editStarBox(lo, hi, top, bottom int, ink func(int, int) bool) (int, int, in
 			}
 			if fork {
 				if endX != 0 {
-					return 0, 0, 0, 0
+					return 0, 0, 0, 0, nil, 0
 				}
-				startX, endX, startY, endY = left, right, cy0, cy1
+				startX, endX, startY, endY, starID = left, right, cy0, cy1, compID
 			}
 		}
 	}
-	return startX, endX, startY, endY
+	return startX, endX, startY, endY, visited, starID
 }
 
 // Boost contrast on dark and light themes, with padding for edge glyphs.
@@ -479,11 +493,25 @@ func enlarge(raw []byte, width, height int) []byte {
 	const pad = 20
 	gray := func(i int) int { return (int(raw[i]) + 2*int(raw[i+1]) + int(raw[i+2])) / 4 }
 	bg := gray((width-1)*4 + height/2*width*4)
+	peak := 0
+	for i := 0; i < width*height; i++ {
+		v := gray(i*4) - bg
+		if v < 0 {
+			v = -v
+		}
+		if v > peak {
+			peak = v
+		}
+	}
+	if peak < 40 {
+		return nil
+	}
+	thresh := max(28, min(50, peak/3))
 	lo, hi := width, 0
 	top, bottom := height, 0
 	for i := 0; i < width*height; i++ {
 		v := gray(i*4) - bg
-		if v > 50 || v < -50 {
+		if v > thresh || v < -thresh {
 			lo = min(lo, i%width)
 			hi = max(hi, i%width+1)
 			top, bottom = min(top, i/width), max(bottom, i/width+1)
@@ -492,13 +520,24 @@ func enlarge(raw []byte, width, height int) []byte {
 	if lo >= hi || lo == 0 || hi == width {
 		return nil
 	}
-	left, right, starTop, starBottom := editStarBox(lo, hi, top, bottom, func(x, y int) bool {
+	left, right, starTop, starBottom, visited, starID := editStarMask(lo, hi, top, bottom, func(x, y int) bool {
 		d := gray((y*width+x)*4) - bg
-		return d > 50 || d < -50
+		return d > thresh || d < -thresh
 	})
-	if right != 0 {
-		for y := starTop; y < starBottom; y++ {
-			for x := left; x < right; x++ {
+	if right != 0 && starID != 0 {
+		spanW := hi - lo
+		yStart := max(0, starTop-1)
+		yEnd := min(height, starBottom+1)
+		xStart := max(0, left-1)
+		xEnd := min(width, right+1)
+		for y := yStart; y < yEnd; y++ {
+			for x := xStart; x < xEnd; x++ {
+				if x >= lo && x < hi && y >= top && y < bottom {
+					owner := visited[(y-top)*spanW+(x-lo)]
+					if owner != 0 && owner != starID {
+						continue
+					}
+				}
 				i := (y*width + x) * 4
 				raw[i], raw[i+1], raw[i+2] = byte(bg), byte(bg), byte(bg)
 			}

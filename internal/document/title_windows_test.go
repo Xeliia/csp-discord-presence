@@ -19,6 +19,7 @@ func TestEditStar(t *testing.T) {
 	ct13 := []string{"..##.", "#####", ".###.", ".####"}
 	ct14 := []string{"..##..", "######", "..##..", ".####.", ".####."}
 	ct15 := []string{"..##..", "..##..", "######", "..###.", ".####.", ".##.#."}
+	cspWide := []string{"..##..", "######", "..##..", ".#..#."}
 	for _, tc := range []struct {
 		name            string
 		glyph           []string
@@ -32,6 +33,7 @@ func TestEditStar(t *testing.T) {
 		{"cleartype 13px", ct13, 4, false, true},
 		{"cleartype 14px", ct14, 4, false, true},
 		{"cleartype 15px", ct15, 4, false, true},
+		{"csp dark wide fork", cspWide, 4, false, true},
 		{"misaligned fork", []string{".#..", "####", ".#..", ".#.#"}, 4, false, false},
 		{"narrow inside word", narrow, 1, false, false},
 		{"ambiguous narrow stars", narrow, 4, true, false},
@@ -99,7 +101,7 @@ func TestClearTypeUnsavedTitleOCR(t *testing.T) {
 		t.Fatal(err)
 	}
 	ps := filepath.Join(sys, "WindowsPowerShell", "v1.0", "powershell.exe")
-	const title = "new-year-2027(20-12-26)* (2160 x 3840px 600dpi 34.7%) - CLIP STUDIO PAINT PRO"
+	const title = "new-year-2027(20-12-26)* (2160 x 3840px 600dpi 27.0%) - CLIP STUDIO PAINT PRO"
 	const wantName = "new-year-2027(20-12-26)"
 
 	for _, fs := range []int{12, 13, 14, 15} {
@@ -109,10 +111,12 @@ Add-Type -AssemblyName System.Drawing
 $h=%d
 $bitmap=[Drawing.Bitmap]::new(1100,$h)
 $g=[Drawing.Graphics]::FromImage($bitmap)
-$g.Clear([Drawing.Color]::FromArgb(38,38,38))
+$g.Clear([Drawing.Color]::FromArgb(56,56,56))
 $g.TextRenderingHint=[Drawing.Text.TextRenderingHint]::ClearTypeGridFit
 $font=[Drawing.Font]::new("Segoe UI", [single]%d, [Drawing.GraphicsUnit]::Pixel)
-$g.DrawString("%s", $font, [Drawing.Brushes]::White, 30, 2)
+$brush=[Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(167,167,167))
+$g.DrawString("%s", $font, $brush, 30, 2)
+$brush.Dispose()
 $g.Dispose()
 $bits=$bitmap.LockBits([Drawing.Rectangle]::new(0,0,1100,$h),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $bytes=[byte[]]::new(1100*$h*4)

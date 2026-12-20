@@ -106,6 +106,11 @@ func ValidLabel(s string) bool {
 // supplies the dimensions shown on Discord.
 var recognized = regexp.MustCompile(`(?i)^(.+?)\s*\(\s*[0-9]{1,6}\s*[x×]\s*[[:alnum:]]{1,8}\s*px\s*[^()]{1,40}%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
 
+// When one scale already matched the full recognized pattern, allow another
+// scale that dropped the height/dimension token to corroborate the exact name
+// as long as the DPI, zoom, and Paint suffix remain intact.
+var recognizedCorroborate = regexp.MustCompile(`(?i)^(.+?)\s+(?:\(\s*[0-9]{1,6}\s*[x×]\s*)?[0-9]+(?:[.,][0-9]+)?\s*dpi\s+[0-9]+(?:[.,][0-9]+)?\s*%\s*\)\s*[-–—]\s*CLIP STUDIO PAINT(?: PRO| EX)?$`)
+
 // Windows OCR can drop everything through the width, or read the opening
 // parenthesis as a digit. Require Paint's pixel, DPI and zoom fields before
 // accepting a nameless reading. Never extract their values for display.
@@ -158,26 +163,35 @@ func parseRecognized(lines string) Result {
 		}
 	}
 	var name string
-	matches, layouts := 0, 0
+	fullMatches, corroborated, layouts := 0, 0, 0
 	conflict := false
 	for _, line := range parts {
 		line = strings.TrimSpace(line)
 		if canvasSuffix.MatchString(line) {
 			layouts++
 		}
+		isFull := true
 		m := recognized.FindStringSubmatch(line)
+		if m == nil {
+			isFull = false
+			m = recognizedCorroborate.FindStringSubmatch(line)
+		}
 		if m == nil {
 			continue
 		}
 		candidate := trimEditStar(m[1])
-		if !ValidLabel(candidate) || (matches > 0 && candidate != name) {
+		if !ValidLabel(candidate) || ((fullMatches+corroborated) > 0 && candidate != name) {
 			conflict = true
 			continue
 		}
 		name = candidate
-		matches++
+		if isFull {
+			fullMatches++
+		} else {
+			corroborated++
+		}
 	}
-	if matches >= 2 && !conflict {
+	if fullMatches >= 1 && fullMatches+corroborated >= 2 && !conflict {
 		return Result{Name: name, Source: "ocr", dockedSize: agreedSize(parts)}
 	}
 	if layouts >= 2 {
