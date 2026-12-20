@@ -45,7 +45,7 @@ func startTestServer(t *testing.T) (*Server, string, *app.Controls) {
 
 	srv := New(Deps{
 		ConfigPath:   cfgPath,
-		Version:      "v0.9.1-test",
+		Version:      "v0.9.2-test",
 		Controls:     ctrl,
 		PreviewStore: ps,
 		RegionStore:  rs,
@@ -202,7 +202,7 @@ func TestAppLogoAndPreviewWorkflowAPI(t *testing.T) {
 
 	bucketPublic := false
 	srv := New(Deps{
-		Version:        "v0.9.1-test",
+		Version:        "v0.9.2-test",
 		Controls:       ctrl,
 		PreviewStore:   ps,
 		RegionStore:    rs,
