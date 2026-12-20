@@ -11,7 +11,7 @@ CSP Presence is a Windows companion for **Clip Studio Paint**. It shows what you
 
 Start it once and leave it running. It detects Paint even if you opened Paint first. When you close Paint, CSP Presence finishes the drawing session and waits for your next one. You can also [start it automatically with Windows](#start-with-windows).
 
-**[Download v0.9 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/download/v0.9/csp-presence-windows-amd64.zip)** · [Release notes and SHA-256](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.9) · [Tested setup and limitations](#tested-setup-and-limitations)
+**[Download v0.9.1 for Windows x64](https://github.com/Xeliia/csp-discord-presence/releases/download/v0.9.1/csp-presence-windows-amd64.zip)** · [Release notes and SHA-256](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.9.1) · [Tested setup and limitations](#tested-setup-and-limitations)
 
 [Quick start](#quick-start) · [Paint Work time](#show-paints-work-time) · [Canvas Preview](#share-a-canvas-preview-byo-supabase) · [Discord status](#what-friends-see-on-discord) · [System tray](#run-in-the-system-tray) · [Settings](#save-your-settings) · [Privacy](#privacy-and-sharing) · [History](#drawing-history) · [Troubleshooting](#troubleshooting) · [Build from source](#build-from-source)
 
@@ -42,7 +42,7 @@ You'll need **Windows 10 or 11 (x64)** and **Clip Studio Paint**. For Discord ac
 
 **Default privacy settings.** Discord can show your activity, session timer and verified canvas dimensions. CSP Presence saves recognized project names and cumulative totals locally. To change what gets shared or saved, see [Privacy and sharing](#privacy-and-sharing).
 
-1. **Get the app.** Under **Assets** on the [v0.9 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.9), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
+1. **Get the app.** Under **Assets** on the [v0.9.1 release page](https://github.com/Xeliia/csp-discord-presence/releases/tag/v0.9.1), download `csp-presence-windows-amd64.zip`. Choose **Extract All** and keep the folder somewhere permanent. GitHub's **Source code** archives require [building from source](#build-from-source).
 2. **Launch `csp-presence.exe`.** Double-click it and find the [tray icon](#run-in-the-system-tray) near the clock, under **Show hidden icons** if needed. Upgrading from v0.1? Quit the old copy first. If you copied its settings, change `tray = false` to `tray = true` under `[general]`.
 3. **Open Paint and a canvas.** Look for **Currently Drawing** on your Discord profile. If you see **Switching Canvases**, the app found Paint but couldn't confirm the canvas. [Enable docked tab detection](#detect-docked-tabs) or use a floating canvas.
 4. **Finish drawing.** Close Paint and close or minimize Clip Studio Start to clear your activity. To quit the companion too, choose **Exit CSP Presence** in the tray.
