@@ -33,7 +33,7 @@ import (
 
 // Optionally set at build time with -ldflags "-X main.defaultAppID=... -X main.defaultLogo=...".
 var (
-	appVersion   = "v0.9.2"
+	appVersion   = "v0.9.3"
 	defaultAppID string
 	defaultLogo  string
 )
